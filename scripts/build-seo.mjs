@@ -71,7 +71,7 @@ export function renderPage(p) {
 export async function buildSeo(out='dist') {
   await mkdir(resolve(out,'professionnels'),{recursive:true});
   for(const p of pages) await writeFile(resolve(out,`professionnels/${p.slug}.html`),renderPage(p));
-  const urls=['/','/about.html',...pages.map(pagePath)];
+  const urls=['/','/about.html','/sejours',...pages.map(pagePath)];
   await writeFile(resolve(out,'sitemap.xml'),`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(path=>`  <url><loc>${origin}${path}</loc></url>`).join('\n')}\n</urlset>\n`);
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(resolve(process.argv[1])).href) await buildSeo();
