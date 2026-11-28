@@ -13,6 +13,8 @@
     }
   ],
   "rewrites": [
+    { "source": "/sejours", "destination": "/sejours/index.html" },
+    { "source": "/sejours/", "destination": "/sejours/index.html" },
     {
       "source": "/verification-agence",
       "destination": "/index.html"

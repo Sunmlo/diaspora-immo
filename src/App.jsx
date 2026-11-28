@@ -1,5 +1,7 @@
 import {AssistedAgenciesAdmin,AgencyPage} from './assisted-agencies.jsx';
 import {ProfessionalReviewPage} from './pro-review.jsx';
+import { StayListings } from './stays.jsx';
+import { STAY_PATH, STAY_LENGTHS, STAY_NATURES, RENT_PERIODS, stayLength } from './stays.mjs';
 import {listingPrice} from './assisted-listings.mjs';
 import {ListingVideo, ListingVideoEditor} from './listing-video.jsx';
 import {listingVideoApi} from './listing-video.mjs';
@@ -516,12 +518,12 @@ function LoginModal({ onClose, onLogin, initialMode="login", initialAccountType=
       } else if (mode==="signup") {
         const d = await signUp(email, password, {name, phone:normalizePhone(phoneCode,phone)||"", account_type:accountType, agency:accountType==="pro"?agency:"", terms_accepted_at:new Date().toISOString(), terms_version:"2026-10-01", ...(cleanGift(giftProject)?{gift_project:cleanGift(giftProject)}:{})});
         if (d.error) setError(d.error.message||"Erreur lors de l'inscription");
-        else { window.sokileAnalytics?.event("signup_request"); const session=userSessionFromAuth(d); if(session){onLogin(session);onClose();}else setSuccess(giftProject?"Vérifiez votre email pour confirmer votre compte, puis revenez sur sokile.com/cadeau et connectez-vous pour récupérer votre cadeau.":"Compte créé ! Vérifiez votre email."); }
+        else { window.sokileAnalytics?.event("signup_request"); const session=userSessionFromAuth(d); if(session){onLogin(session);}else setSuccess(giftProject?"Vérifiez votre email pour confirmer votre compte, puis revenez sur sokile.com/cadeau et connectez-vous pour récupérer votre cadeau.":"Compte créé ! Vérifiez votre email."); }
       } else {
         const d = await signIn(email, password);
         const session = userSessionFromAuth(d);
         if (!session) setError(d.error?.message || "Connexion non confirmée par le serveur. Veuillez réessayer.");
-        else { window.sokileAnalytics?.event("login"); onLogin(session); onClose(); }
+        else { window.sokileAnalytics?.event("login"); onLogin(session); }
       }
     } catch(e) {
       setError("Connexion impossible pour le moment. Vérifiez votre connexion et réessayez.");
@@ -602,9 +604,14 @@ function LoginModal({ onClose, onLogin, initialMode="login", initialAccountType=
 
 // ─── ALERT MODAL ──────────────────────────────────
 // ─── PARTNER MODAL ────────────────────────────────
-function PartnerModal({ onClose, user, defaultType, existing=null, onSaved }) {
+function PartnerModal({ onClose, user, defaultType, existing=null, stayPreset=null, onSaved }) {
   const [type, setType] = useState(existing?.advertiser_type||defaultType||user?.account_type||null);
-  const [form, setForm] = useState(() => listingForm(existing, user, PHONE_CODES));
+  const [form, setForm] = useState(() => {
+    const initial = listingForm(existing, user, PHONE_CODES);
+    if (!stayPreset || existing) return initial;
+    return {...initial, transaction:"location", type:"Location", country:stayPreset.country==="Tous"?initial.country:stayPreset.country,
+      details:{duree_bail:STAY_LENGTHS[stayPreset.duration] || ""}};
+  });
   const [savedProperty,setSavedProperty]=useState(null);
   const [professionalActivity,setProfessionalActivity]=useState(existing?.professional_activity||"agence");
   const [photos, setPhotos] = useState(() => (Array.isArray(existing?.photos)?existing.photos:[]).map(url=>({url,apercu:url})));
@@ -643,7 +650,7 @@ function PartnerModal({ onClose, user, defaultType, existing=null, onSaved }) {
   const legendStyle = {fontFamily:F,fontSize:16,fontWeight:700,color:C.forest,padding:"0 6px"};
   const renderFields = fields => <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(150px,1fr))",gap:12}}>{fields.map(c=><div key={c.k} style={{gridColumn:c.t==="texte"?"1 / -1":undefined}}>
     <label htmlFor={`listing-${c.k}`} style={{display:"block",fontFamily:F,fontSize:13,fontWeight:600,marginBottom:5}}>{c.l}{c.requis?" *":""}</label>
-    {c.t==="choix"?<select id={`listing-${c.k}`} value={form.details?.[c.k]??""} onChange={e=>setDetail(c.k,e.target.value)} style={champ("d_"+c.k)}><option value="">Choisir</option>{c.options.filter(o=>c.k!=="advertiser_role"||type==="pro"||o!=="Agence immobilière").map(o=><option key={o}>{o}</option>)}</select>:<input id={`listing-${c.k}`} type={c.t==="nombre"?"number":"text"} min={c.t==="nombre"?0:undefined} step={c.t==="nombre"?"any":undefined} placeholder={c.aide||""} value={form.details?.[c.k]??""} onChange={e=>setDetail(c.k,e.target.value)} style={champ("d_"+c.k)}/>}
+    {c.t==="choix"?<select id={`listing-${c.k}`} value={form.details?.[c.k] || (c.k==="rent_period" && !stayPreset ? "mois" : "")} onChange={e=>setDetail(c.k,e.target.value)} style={champ("d_"+c.k)}><option value="">Choisir</option>{c.options.filter(o=>c.k!=="advertiser_role"||type==="pro"||o!=="Agence immobilière").map(o=><option key={o} value={o}>{c.k==="rent_period"?RENT_PERIODS[o]:o}</option>)}</select>:<input id={`listing-${c.k}`} type={c.t==="nombre"?"number":"text"} min={c.t==="nombre"?0:undefined} step={c.t==="nombre"?"any":undefined} placeholder={c.aide||""} value={form.details?.[c.k]??""} onChange={e=>setDetail(c.k,e.target.value)} style={champ("d_"+c.k)}/>}
   </div>)}</div>;
 
   // Champs indispensables pour qu'une annonce serve à quelque chose
@@ -674,6 +681,8 @@ function PartnerModal({ onClose, user, defaultType, existing=null, onSaved }) {
       const value=form.details?.[c.k];
       if(value!==undefined && value!=="" && (!Number.isFinite(Number(value)) || Number(value)<0)) vides.push({k:"d_"+c.k,l:c.l+" (nombre positif ou nul)"});
     });
+    if (stayPreset && !Object.values(STAY_LENGTHS).includes(form.details?.duree_bail)) vides.push({k:"d_duree_bail",l:"Durée de location proposée"});
+    if (stayPreset && !["nuit","jour","semaine","mois"].includes(form.details?.rent_period)) vides.push({k:"d_rent_period",l:"Périodicité du tarif"});
     if (!authorityAccepted) vides.push({k:"authority",l:"Confirmation de votre autorisation à publier"});
     return vides;
   };
@@ -778,7 +787,7 @@ function PartnerModal({ onClose, user, defaultType, existing=null, onSaved }) {
               <div style={{marginBottom:"14px"}}>
                 <label style={{fontSize:"13px",fontWeight:700,color:C.dark,display:"block",marginBottom:"6px",fontFamily:F,textTransform:"uppercase",letterSpacing:"0.05em"}}>Vous souhaitez *</label>
                 <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"8px"}}>
-                  {[["vente","Vendre"],["location","Louer"]].map(([v,l])=>(
+                  {(stayPreset?[["location","Louer"]]:[["vente","Vendre"],["location","Louer"]]).map(([v,l])=>(
                     <button key={v} type="button" onClick={()=>{set("transaction",v);set("type",v==="location"?"Location":"Vente");}}
                       style={{background:form.transaction===v?C.forest:C.white,color:form.transaction===v?C.white:C.dark,border:`1px solid ${form.transaction===v?C.forest:(manquants.includes("transaction")?"#C0392B":C.sand)}`,borderRadius:"10px",padding:"14px",fontWeight:700,fontSize:"15px",cursor:"pointer",fontFamily:F}}>{l}</button>
                   ))}
@@ -788,11 +797,11 @@ function PartnerModal({ onClose, user, defaultType, existing=null, onSaved }) {
               {/* Nature du bien */}
               <div style={{marginBottom:"14px"}}>
                 <label style={{fontSize:"13px",fontWeight:700,color:C.dark,display:"block",marginBottom:"6px",fontFamily:F,textTransform:"uppercase",letterSpacing:"0.05em"}}>Nature du bien *</label>
-                {FAMILLES.map(fam=>(
+                {FAMILLES.filter(fam=>!stayPreset||naturesDeFamille(fam).some(([k])=>STAY_NATURES.includes(k))).map(fam=>(
                   <div key={fam} style={{marginBottom:"10px"}}>
                     <div style={{fontSize:"11.5px",fontWeight:700,color:C.sub,letterSpacing:"0.1em",textTransform:"uppercase",fontFamily:F,marginBottom:"6px"}}>{fam}</div>
                     <div style={{display:"flex",flexWrap:"wrap",gap:"7px"}}>
-                      {naturesDeFamille(fam).map(([k,v])=>(
+                      {naturesDeFamille(fam).filter(([k])=>!stayPreset||STAY_NATURES.includes(k)).map(([k,v])=>(
                         <button key={k} type="button" onClick={()=>set("nature",k)}
                           style={{background:form.nature===k?C.forest:C.white,color:form.nature===k?C.white:C.dark,border:`1px solid ${form.nature===k?C.forest:(manquants.includes("nature")?"#C0392B":C.sand)}`,borderRadius:"20px",padding:"9px 14px",fontSize:"14px",fontWeight:form.nature===k?700:500,cursor:"pointer",fontFamily:F,display:"flex",alignItems:"center",gap:"6px"}}>
                           <span>{v.icone}</span>{v.label}
@@ -847,9 +856,11 @@ function PartnerModal({ onClose, user, defaultType, existing=null, onSaved }) {
                 <textarea placeholder={form.transaction==="location"?"Présentez les pièces, le mobilier, les équipements et les conditions de séjour. Décrivez ensuite le quartier et les accès.":"Présentez les espaces, l’état du bien, ses atouts et les éventuels travaux. Précisez le terrain et les documents disponibles."} value={form.description||""} onChange={e=>set("description",e.target.value)} rows={4} style={{...champ("description"),resize:"vertical"}}/>
               </div>
 </fieldset>
-<fieldset disabled={loading||videoChecking} style={sectionStyle}><legend style={legendStyle}>{form.transaction==="location"?"4. Loyer et conditions de location":"4. Prix et conditions de vente"}</legend>              {/* Prix */}
+<fieldset disabled={loading||videoChecking} style={sectionStyle}><legend style={legendStyle}>{form.transaction==="location"?"4. Loyer et conditions de location":"4. Prix et conditions de vente"}</legend>
+              {form.transaction==="location"&&renderFields(CHAMPS_LOCATION.filter(c=>["duree_bail","rent_period"].includes(c.k)).map(c=>stayPreset?{...c,requis:true,options:c.k==="duree_bail"?Object.values(STAY_LENGTHS):c.options.filter(o=>o!=="a_confirmer")}:c))}
+              {/* Prix */}
               <div style={{marginBottom:"10px"}}>
-                <label style={{fontSize:"13px",fontWeight:700,color:C.dark,display:"block",marginBottom:"4px",fontFamily:F,textTransform:"uppercase",letterSpacing:"0.05em"}}>{form.transaction==="location"?"Loyer mensuel":"Prix de vente"}</label>
+                <label style={{fontSize:"13px",fontWeight:700,color:C.dark,display:"block",marginBottom:"4px",fontFamily:F,textTransform:"uppercase",letterSpacing:"0.05em"}}>{form.transaction==="location"?"Tarif de location":"Prix de vente"}</label>
                 <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"8px"}}>
                   <div style={{position:"relative"}}>
                     <input type="number" placeholder={form.transaction==="location"?"Loyer en €":"Prix en €"} value={form.price_eur||""} onChange={e=>{set("price_eur",e.target.value);set("price_xof",Math.round(e.target.value*655.957));}} style={{...champ("price_eur"),paddingRight:"28px"}}/>
@@ -862,7 +873,7 @@ function PartnerModal({ onClose, user, defaultType, existing=null, onSaved }) {
                 </div>
                 {form.price_eur&&<div style={{fontSize:"12px",color:C.terra,marginTop:"4px",fontFamily:F}}>≈ {new Intl.NumberFormat("fr-FR").format(Math.round(form.price_eur*655.957))} FCFA · {new Intl.NumberFormat("fr-FR",{style:"currency",currency:"EUR",maximumFractionDigits:0}).format(form.price_eur)}</div>}
               </div>
-{renderFields(form.transaction==="location"?CHAMPS_LOCATION.filter(c=>c.k!=="meuble"||!landForm):CHAMPS_VENTE)}</fieldset>
+{renderFields(form.transaction==="location"?CHAMPS_LOCATION.filter(c=>!["duree_bail","rent_period"].includes(c.k)&&(c.k!=="meuble"||!landForm)):CHAMPS_VENTE)}</fieldset>
 <fieldset disabled={loading||videoChecking} style={sectionStyle}><legend style={legendStyle}>5. Vous et vos coordonnées</legend>{renderFields(champsDe(form.nature,form.transaction).filter(c=>c.k==="advertiser_role"))}              {type==="pro"&&(
                 <div style={{marginBottom:"10px"}}>
                   <label style={{fontSize:"13px",fontWeight:700,color:C.dark,display:"block",marginBottom:"4px",fontFamily:F,textTransform:"uppercase",letterSpacing:"0.05em"}}>Nom de l'agence *</label>
@@ -1099,7 +1110,8 @@ const CHAMPS_LOCATION = [
   {k:"frais_agence", l:"Frais d’agence (FCFA)", t:"nombre"},
   {k:"conditions_location", l:"Autres conditions de location", t:"texte", aide:"Durée minimale, charges incluses, conditions…"},
   {k:"caution",      l:"Caution (nombre de mois)", t:"nombre"},
-  {k:"duree_bail",   l:"Durée du bail",         t:"choix", options:["Courte durée","1 an","2 ans","3 ans et plus","Négociable"]},
+  {k:"rent_period", l:"Périodicité du tarif", t:"choix", options:Object.keys(RENT_PERIODS)},
+  {k:"duree_bail",   l:"Durée de location proposée", t:"choix", options:[...Object.values(STAY_LENGTHS),"1 an","2 ans","3 ans et plus","Négociable"]},
   {k:"disponibilite",l:"Disponible à partir du", t:"texte", aide:"Ex : immédiatement, ou 1er décembre"},
 ];
 
@@ -1125,7 +1137,7 @@ function champsDe(nature, transaction) {
 }
 
 const BULK_DETAIL_FIELDS=[...new Map([{k:"advertiser_role",l:"Vous publiez cette annonce en tant que",t:"choix",requis:true,options:["Propriétaire","Agence immobilière","Représentant du propriétaire"]},...Object.values(NATURES).flatMap(n=>n.champs),...CHAMPS_LOCATION,...CHAMPS_VENTE,...CHAMPS_SECTEUR].map(c=>[c.k,c])).values()];
-const BULK_SCHEMA={countries:COUNTRIES_ANNONCES.map(c=>c.name),natures:Object.keys(NATURES),detailFields:BULK_DETAIL_FIELDS,columns:[...CORE_COLUMNS,...BULK_DETAIL_FIELDS.map(c=>c.k)],fields:(n,t)=>[...champsDe(n,t),...CHAMPS_SECTEUR],labels:{reference:"Référence agence",titre:"Titre",pays:"Pays",ville:"Ville",quartier:"Quartier",prix_fcfa:"Prix / loyer mensuel (FCFA)",surface_m2:"Surface habitable ou utile (m²)",description:"Description",equipements:"Équipements séparés par |",nature:"Nature",transaction:"Transaction"}};
+const BULK_SCHEMA={countries:COUNTRIES_ANNONCES.map(c=>c.name),natures:Object.keys(NATURES),detailFields:BULK_DETAIL_FIELDS,columns:[...CORE_COLUMNS,...BULK_DETAIL_FIELDS.map(c=>c.k)],fields:(n,t)=>[...champsDe(n,t),...CHAMPS_SECTEUR],labels:{reference:"Référence agence",titre:"Titre",pays:"Pays",ville:"Ville",quartier:"Quartier",prix_fcfa:"Prix ou tarif de location (FCFA)",surface_m2:"Surface habitable ou utile (m²)",description:"Description",equipements:"Équipements séparés par |",nature:"Nature",transaction:"Transaction"}};
 
 // Résumé court d'un bien, pour les cartes
 function resumeBien(p) {
@@ -1153,6 +1165,7 @@ function caracteristiques(p) {
     if (v === undefined || v === null || String(v).trim() === "") return;
     const est = c.t === "nombre" && !isNaN(Number(v));
     const unite = /\(m²\)/.test(c.l) ? " m²" : /hectares/.test(c.l) ? " ha" : /FCFA/.test(c.l) ? " FCFA" : "";
+    if(c.k==="rent_period"){out.push([c.l, RENT_PERIODS[v] || v]);return;}
     out.push([c.l.replace(/\s*\([^)]*\)\s*$/, ""), est ? new Intl.NumberFormat("fr-FR").format(Number(v)) + unite : String(v)]);
   });
   if (out.length === 1 && p.rooms) out.push(["Pièces", String(p.rooms)]);
@@ -1169,6 +1182,7 @@ const cheminGuide = (g) => `/guide/${g.id}`;
 
 function lireRoute() {
   if (typeof window === "undefined") return { nom: "accueil" };
+  if(window.location.pathname.replace(/\/$/,"")===STAY_PATH) return {nom:"sejours"};
   if(window.location.pathname.replace(/\/$/,"")==="/recherche") return {nom:"recherche"};
   if(window.location.pathname.replace(/\/$/,"")==="/cadeau") return {nom:"cadeau"};
   if(window.location.pathname.replace(/\/$/,"")==="/verification-professionnels") return {nom:"verification"};
@@ -2167,7 +2181,8 @@ function telPropre(brut) {
 function lienWhatsApp(p) {
   const n = telPropre(p.user_phone).replace(/^\+/, "");
   const txt = `Bonjour, je vous contacte au sujet de votre annonce sur Sokilé : ${p.title} — ${p.city}, ${p.country} (${listingPrice(p)}).`;
-  return n ? `https://wa.me/${n}?text=${encodeURIComponent(txt)}` : null;
+  const message = stayLength(p) ? txt + "\n" + urlAnnonce(p) + "\nMes dates : du … au … . Pouvez-vous confirmer la disponibilité et le prix total pour ce séjour ?" : txt;
+  return n ? `https://wa.me/${n}?text=${encodeURIComponent(message)}` : null;
 }
 function lienAppel(p) {
   const n = telPropre(p.user_phone);
@@ -2175,7 +2190,7 @@ function lienAppel(p) {
 }
 function lienMailSokile(p) {
   const sujet = `Demande de contact — annonce ${p.title} (${p.city})`;
-  const corps = `Bonjour,\n\nJe souhaite être mis en relation avec l'annonceur du bien suivant :\n\n${p.title}\n${p.neighborhood ? p.neighborhood + ", " : ""}${p.city}, ${p.country}\n${listingPrice(p)}\n\nMerci,\n`;
+  const corps = `Bonjour,\n\nJe souhaite être mis en relation avec l'annonceur du bien suivant :\n\n${p.title}\n${p.neighborhood ? p.neighborhood + ", " : ""}${p.city}, ${p.country}\n${listingPrice(p)}\n${stayLength(p)?urlAnnonce(p)+"\nMes dates : du … au … . Merci de confirmer la disponibilité et le prix total.\n":""}\nMerci,\n`;
   return `mailto:${CONTACT_MAIL}?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}`;
 }
 
@@ -2185,7 +2200,7 @@ function PropertyCard({ p, onClick, compact, onSave, saved }) {
   const photo = p.photos?.[0];
   const shareWA = (e) => {
     e && e.stopPropagation();
-    const txt = `${p.title}\n${p.neighborhood ? p.neighborhood+", " : ""}${p.city}, ${p.country}\n${listingPrice(p)}\n\nVu sur Sokilé — https://www.sokile.com`;
+    const txt = `${p.title}\n${p.neighborhood ? p.neighborhood+", " : ""}${p.city}, ${p.country}\n${listingPrice(p)}\n\nVu sur Sokilé — ${urlAnnonce(p)}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`,"_blank");
   };
   if (compact) return (
@@ -2215,7 +2230,7 @@ function PropertyCard({ p, onClick, compact, onSave, saved }) {
         </div>
       </div>
       <div style={{padding:"16px 16px 18px"}}>
-        <div style={{fontSize:"12px",color:C.sub,fontFamily:F,marginBottom:"6px"}}>{transactionDe(p)==="location"?"À louer":"À vendre"} · {libelleNature(p)}{p.demo?" · Annonce de démonstration":""}</div>
+        <div style={{fontSize:"12px",color:C.sub,fontFamily:F,marginBottom:"6px"}}>{transactionDe(p)==="location"?"À louer":"À vendre"} · {libelleNature(p)}{stayLength(p) && " · " + STAY_LENGTHS[stayLength(p)]}{p.demo?" · Annonce de démonstration":""}</div>
         <div style={{fontSize:"13px",color:C.sub,fontFamily:F,marginBottom:"5px"}}>{p.neighborhood?p.neighborhood+", ":""}{p.city} · <Flag name={p.country} size={15}/>{p.country}</div>
         {p.advertiser_type==="pro"&&<div style={{color:C.sub,fontSize:"12px",fontFamily:F,marginBottom:"4px"}}>{p.agency_name||"Professionnel"}</div>}
         <div style={{fontSize:"19px",fontWeight:500,color:C.dark,fontFamily:FT,marginBottom:"9px",lineHeight:1.28}}>{p.title}</div>
@@ -2243,7 +2258,7 @@ function PropertyModal({ p, onClose, onSaveFromModal, onVerify, onBudget }) {
   useEffect(()=>{ setImg(0); }, [p?.id]);
   if (!p) return null;
   const shareWA = () => {
-    const txt = `${p.title}\n${p.neighborhood ? p.neighborhood+", " : ""}${p.city}, ${p.country}\n${listingPrice(p)}\n\nVu sur Sokilé — https://www.sokile.com`;
+    const txt = `${p.title}\n${p.neighborhood ? p.neighborhood+", " : ""}${p.city}, ${p.country}\n${listingPrice(p)}\n\nVu sur Sokilé — ${urlAnnonce(p)}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`,"_blank");
   };
   return (
@@ -2355,9 +2370,8 @@ function ListingConditions({p}) {
   const rental=transactionDe(p)==="location";
   const fields=rental?CHAMPS_LOCATION:CHAMPS_VENTE;
   const rows=fields.filter(c=>p.details?.[c.k]!==undefined&&p.details?.[c.k]!==null&&String(p.details[c.k]).trim()!=="");
-  const unknownPeriod=rental&&p.details?.rent_period==="a_confirmer";
   return <section className="sok-listing-section"><h2>{rental?"Conditions de location":"Conditions de vente"}</h2>
-    {rows.length||unknownPeriod?<dl>{unknownPeriod&&<div><dt>Périodicité du loyer</dt><dd>Non communiquée</dd></div>}{rows.map(c=><div key={c.k}><dt>{c.l}</dt><dd>{p.details[c.k]}</dd></div>)}</dl>:<p>Non communiquées.</p>}
+    {rows.length?<dl>{rows.map(c=><div key={c.k}><dt>{c.l}</dt><dd>{c.k==="rent_period"?RENT_PERIODS[p.details[c.k]]:p.details[c.k]}</dd></div>)}</dl>:<p>Non communiquées.</p>}
     {!rental&&p.details?.documents_vente&&<small>Documents déclarés par le vendeur. Leur validité reste à vérifier auprès d’un professionnel compétent.</small>}
   </section>;
 }
@@ -3019,6 +3033,7 @@ export default function App() {
 function SokileApp() {
   const [adPreview] = useState(()=>previewOffer(window.location.search));
   const [tab, setTab] = useState(() => {
+    if(lireRoute().nom==="sejours")return "biens";
     if(window.location.pathname.startsWith("/programme"))return "biens";
     const requested = new URLSearchParams(window.location.search).get("tab");
     return ["accueil","biens","prestataires","guides","pro","compte"].includes(requested) ? requested : "accueil";
@@ -3067,6 +3082,7 @@ function SokileApp() {
   const [showFilters, setShowFilters] = useState(false);
   const [giftSignup,setGiftSignup]=useState(null);
   const [showLogin, setShowLogin] = useState(() => new URLSearchParams(window.location.search).get("inscription")==="pro" ? "signup" : Boolean(authCallbackState(window.location.hash)));
+  const [stayPreset, setStayPreset] = useState(null);
   const [partnerType, setPartnerType] = useState(null);
   const [showServiceForm, setShowServiceForm] = useState(false);
   const [savedProps, setSavedProps] = useState(() => lireLocal(CLE_FAVORIS, []));
@@ -3145,7 +3161,7 @@ function SokileApp() {
   // Ouvrir une annonce : nouvelle adresse, nouvelle entrée dans l'historique
   const ouvrirAnnonce = (p) => {
     if (!p) return;
-    window.history.pushState({}, "", cheminAnnonce(p));
+    window.history.pushState({fromStays: route.nom==="sejours" ? STAY_PATH+window.location.search : window.history.state?.fromStays}, "", cheminAnnonce(p));
     setRoute({ nom:"annonce", id: idPublic(p) });
     window.scrollTo(0,0);
   };
@@ -3484,6 +3500,9 @@ button,input,select,textarea{font-size:inherit}
       {/* Keep fixed dialogs anchored to the viewport: a transformed ancestor traps them inside main. */}
       <main style={{flex:"1 0 auto",width:"100%",boxSizing:"border-box",maxWidth:"1200px",margin:"0 auto",padding:"0 20px 8px",opacity:animIn?1:0,transition:"opacity 0.2s ease"}}>
 
+        {route.nom==="sejours"&&<StayListings countries={COUNTRIES_ANNONCES} properties={ALL_PROPS} loading={propsLoading} error={propsError}
+          onPublish={(duration,country)=>{setStayPreset({duration,country});setPartnerType(vu?.account_type==="pro"?"pro":"particulier");vu?setShowPartner(true):setShowLogin(true);}}
+          renderCard={p=><PropertyCard key={p.id} p={p} onClick={ouvrirAnnonce} onSave={handleSave} saved={savedProps.some(s=>s.id===p.id)}/>}/>}
         {route.nom==="recherche"&&<SearchRequestPage user={apercu?null:user} rpc={alertRpc} onLogin={()=>setShowLogin(true)} onSaved={()=>setAlertsRefresh(x=>x+1)}/>}
         {route.nom==="cadeau"&&<GiftPage user={apercu?null:user} api={giftsApi} onSignup={answers=>{setGiftSignup(answers);setShowLogin("signup")}} onFindPro={country=>openAnnuaire("Notaire",country)}/>}
         {route.nom==="verification"&&<VerificationPage/>}
@@ -3508,13 +3527,13 @@ button,input,select,textarea{font-size:inherit}
           return (
             <AnnoncePage
               p={bien}
-              onRetour={()=>{ quitterAnnonce(); switchTab("biens"); }}
+              onRetour={()=>{ if(window.history.state?.fromStays?.split("?")[0]===STAY_PATH){window.location.assign(window.history.state.fromStays);return;} quitterAnnonce(); switchTab("biens"); }}
               onSave={handleSave}
               saved={savedProps.some(s=>s.id===bien.id)}
               onVerify={b=>{ quitterAnnonce(); openAnnuaire("Vérification terrain", b.country); }}
               onBudget={openBudget}
               onVoir={ouvrirAnnonce}
-              similaires={ALL_PROPS.filter(x=>x.country===bien.country && x.id!==bien.id).slice(0,3)}
+              similaires={ALL_PROPS.filter(x=>x.country===bien.country && x.id!==bien.id && (!stayLength(bien)||stayLength(x))).slice(0,3)}
             />
           );
         })()}
@@ -3528,6 +3547,7 @@ button,input,select,textarea{font-size:inherit}
           <div>
             {/* Hero Carrousel */}
             <HeroCarousel search={search} setSearch={setSearch} country={filterCountry} onCountryChange={chooseCountry} onSearch={()=>switchTab("biens")}/>
+            <section className="stay-entry"><div><h2>Locations de courte et moyenne durée</h2><p>Préparez votre séjour en famille, votre mission ou votre installation.</p></div><a href={STAY_PATH}>Voir les annonces de séjour</a></section>
             <TrustCommitment/>
             <SearchRequestBanner/>
             <GiftBanner/>
@@ -3650,6 +3670,7 @@ button,input,select,textarea{font-size:inherit}
               <div style={{minWidth:"220px"}}>
                 <h2 style={{fontFamily:FT,fontSize:"27px",fontWeight:500,color:C.dark,margin:0,lineHeight:1.15}}>Trouver un bien</h2>
                 <p style={{margin:"5px 0 0",fontSize:"14.5px",color:C.sub,fontFamily:F,lineHeight:1.5}}>Maisons, appartements, terrains et locaux professionnels, dans douze pays.</p>
+                <a className="stay-link" href={STAY_PATH}>Locations de courte et moyenne durée</a>
               </div>
               <button onClick={()=>vu?setShowAlert(true):setShowLogin(true)} style={{background:"transparent",color:C.forest,border:`1px solid ${C.forest}`,borderRadius:"22px",padding:"9px 17px",fontWeight:600,fontSize:"13.5px",cursor:"pointer",fontFamily:F,whiteSpace:"nowrap"}}>Me prévenir par email</button>
             </div>
@@ -4023,10 +4044,13 @@ button,input,select,textarea{font-size:inherit}
 
       {/* MODALS */}
       <PropertyModal onBudget={openBudget} p={selectedProp} onClose={()=>setSelectedProp(null)} onSaveFromModal={handleSave} onVerify={p=>openAnnuaire("Vérification terrain",p.country)}/>
-      {showLogin&&<LoginModal initialAccountType={new URLSearchParams(window.location.search).get("inscription")==="pro"?"pro":"particulier"} initialAgency={new URLSearchParams(window.location.search).get("agence")||""} giftProject={giftSignup} initialMode={showLogin==="signup"?"signup":"login"} onClose={()=>{setShowLogin(false);setGiftSignup(null)}} onLogin={u=>setUser(u)}/>}
+      {showLogin&&<LoginModal initialAccountType={new URLSearchParams(window.location.search).get("inscription")==="pro"?"pro":"particulier"} initialAgency={new URLSearchParams(window.location.search).get("agence")||""} giftProject={giftSignup} initialMode={showLogin==="signup"?"signup":"login"} onClose={()=>{setShowLogin(false);setGiftSignup(null);setStayPreset(null);}} onLogin={u=>{
+        setUser(u);setShowLogin(false);setGiftSignup(null);
+        if(stayPreset){setPartnerType(u.account_type==="pro"?"pro":"particulier");setShowPartner(true);}
+      }}/>}
       {showAlert&&<AlertModal onClose={()=>setShowAlert(false)} filters={{country:filterCountry,region:filterRegion,transaction:filterTransaction,nature:filterNature,natureLabel:filterNature!=="Tous"?(NATURES[filterNature]?.label||filterNature):"",search,priceMin:filterPriceMin,priceMax:filterPriceMax,surfaceMin:filterSurfaceMin,surfaceMax:filterSurfaceMax,rooms:filterRooms,equipements:filterEquipements,verified:false}} user={vu} rpc={alertRpc} onCreated={()=>setAlertsRefresh(v=>v+1)}/>}
       {showBulkImport&&programPublisher&&<BulkImport user={vu} schema={BULK_SCHEMA} api={{read:lire,write:ecrire,upload:envoyerPhotos,verification:proVerificationApi,link:linkImportApi(SUPABASE_URL,SUPABASE_KEY)}} onClose={()=>setShowBulkImport(false)} onSaved={()=>setMyPropsRefresh(x=>x+1)}/>}
-      {showPartner&&<PartnerModal onClose={()=>setShowPartner(false)} user={vu} defaultType={partnerType} onSaved={()=>setMyPropsRefresh(x=>x+1)}/>} 
+      {showPartner&&<PartnerModal onClose={()=>{setShowPartner(false);setStayPreset(null);}} user={vu} defaultType={partnerType} stayPreset={stayPreset} onSaved={()=>setMyPropsRefresh(x=>x+1)}/>}
       {editingProp&&<PartnerModal onClose={()=>setEditingProp(null)} user={vu} existing={editingProp} onSaved={()=>setMyPropsRefresh(x=>x+1)}/>} 
       {(showServiceForm||editingService)&&vu&&<ServiceFormModal onClose={()=>{setShowServiceForm(false);setEditingService(null);}} user={vu} existing={editingService} onSaved={()=>setProRefresh(x=>x+1)}/>}
       {(showPub||editingPub)&&<PubFormModal onClose={()=>{setShowPub(false);setEditingPub(null);}} user={vu} existing={editingPub} onSaved={()=>setProRefresh(x=>x+1)}/>}

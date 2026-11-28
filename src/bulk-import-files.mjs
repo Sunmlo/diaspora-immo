@@ -12,7 +12,7 @@ export async function readImportFile(file,columns){
 }
 export async function templateWorkbook(schema){
   const Excel=await excel(),book=new Excel.Workbook();
-  const templateColumns=[...CORE_COLUMNS,...schema.detailFields.filter(c=>c.requis||['charges_loc','caution','avance','frais_agence','disponibilite','negociable','documents_vente','repere'].includes(c.k)).map(c=>c.k)];
+  const templateColumns=[...CORE_COLUMNS,...schema.detailFields.filter(c=>c.requis||['rent_period','duree_bail','charges_loc','caution','avance','frais_agence','disponibilite','negociable','documents_vente','repere'].includes(c.k)).map(c=>c.k)];
   const sheet=book.addWorksheet('Mes annonces');sheet.addRow(templateColumns);sheet.views=[{state:'frozen',ySplit:1}];
   sheet.columns.forEach((col,i)=>{col.width=i===9?55:23;});sheet.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};sheet.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1A3C2E'}};
   const guide=book.addWorksheet('Mode d’emploi');
@@ -21,7 +21,7 @@ export async function templateWorkbook(schema){
     ['Renseignez uniquement la première feuille. Ne changez pas les en-têtes.'],
     ['Les champs facultatifs supplémentaires peuvent être complétés dans l’aperçu avant l’envoi.'],
     ['Une référence unique par bien et par agence. Aucune annonce existante n’est remplacée.'],
-    ['Prix en FCFA. Pour une location : loyer mensuel. Pas de formule dans les cellules.'],
+    ['Prix en FCFA. Pour une location, indiquez la période du tarif dans rent_period (mois par défaut). Pas de formule dans les cellules.'],
     ['Les photos sont ajoutées après lecture du fichier, avant l’envoi en validation.'],
     ['Les exemples ci-dessous sont fictifs : ne les importez pas tels quels.'],
     ['Champs obligatoires : reference, transaction, nature, titre, pays, ville, prix_fcfa, description.'],

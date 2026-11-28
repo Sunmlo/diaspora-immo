@@ -10,5 +10,5 @@ test('three unique server-readable landing pages, canonical URLs and truthful ca
 });
 test('build emits static pages and a sitemap containing only intended public URLs',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'sokile-seo-'));
- try{await buildSeo(dir);const map=await readFile(join(dir,'sitemap.xml'),'utf8');assert.equal((map.match(/<url>/g)||[]).length,5);for(const p of pages){assert.ok(map.includes(origin+pagePath(p)));assert.equal(await readFile(join(dir,'professionnels',p.slug+'.html'),'utf8'),renderPage(p));}assert.ok(!map.includes('compte'));assert.ok(!map.includes('admin'));}finally{await rm(dir,{recursive:true});}
+ try{await buildSeo(dir);const map=await readFile(join(dir,'sitemap.xml'),'utf8');assert.equal((map.match(/<url>/g)||[]).length,6);assert.ok(map.includes(origin+'/sejours</loc>'));for(const p of pages){assert.ok(map.includes(origin+pagePath(p)));assert.equal(await readFile(join(dir,'professionnels',p.slug+'.html'),'utf8'),renderPage(p));}assert.ok(!map.includes('compte'));assert.ok(!map.includes('admin'));}finally{await rm(dir,{recursive:true});}
 });
