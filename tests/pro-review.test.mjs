@@ -46,3 +46,25 @@ test('invalid duplicate or unsafe property URLs are blocked',()=>{
  assert.throws(()=>cleanReviewDraft({business_name:'E',listings:[{...base,source_url:'javascript:alert(1)'}]}),/invalide/);
  assert.throws(()=>cleanReviewDraft({business_name:'E',listings:Array(51).fill(base)}),/incorrect/);
 });
+
+test('private visual previews preserve gallery and require an explicit decision for every property',()=>{
+ const draft=cleanReviewDraft({business_name:'Example Agency',country:'Example Country',description:'Agence immobilière',preview:true,listings:[{reference:'PREVIEW-01',title:'Example listing',source_url:'https://agency.example/bien/example',status:'disponible',price:'À confirmer : 100 000 FCFA',images:['https://agency.example/images/office.jpg'],decision:'a_examiner'}]});
+ assert.equal(draft.preview,true);
+ assert.equal(draft.listings[0].images.length,1);
+ assert.match(reviewDraftError(draft),/avis pour chaque/);
+ draft.listings[0].decision='valider';
+ assert.match(reviewDraftError(draft),/prix encore incertain/);
+ draft.listings[0].price='100 000 FCFA / mois';
+ assert.equal(reviewDraftError(draft),'');
+ draft.listings[0].decision='corriger';
+ assert.match(reviewDraftError(draft),/corrections demandées/);
+ draft.listings[0].comment='Merci de remplacer la photo principale.';
+ assert.equal(reviewDraftError(draft),'');
+});
+test('preview media reject third-party hosts, non-HTTPS URLs and invalid decisions',()=>{
+ const row={reference:'PREVIEW-01',title:'Example listing',source_url:'https://agency.example/bien/example'};
+ for(const url of ['https://evil.example/image.jpg','http://agency.example/image.jpg','https://user:pass@agency.example/image.jpg','javascript:alert(1)']){
+  assert.throws(()=>cleanReviewDraft({listings:[{...row,images:[url]}]}),/Photo invalide/);
+ }
+ assert.throws(()=>cleanReviewDraft({listings:[{...row,decision:'publish'}]}),/Avis invalide/);
+});
