@@ -154,6 +154,16 @@ test('missing configuration, malformed signed payload and oversized body fail cl
   assert.equal((await call('{}',{method:'GET'})).res.statusCode,405);
 });
 
+test('signed readiness exposes only fixed diagnostic codes for upstream failures', async () => {
+  for (const [details,expected] of [[{error:'unauthorized'},'unauthorized'],[{message:'Invalid JWT'},'Invalid JWT'],[{error:'private upstream content'},'unclassified']]) {
+    const fetchImpl = async () => ({ok:false,status:401,json:async()=>details});
+    const {res} = await call(JSON.stringify({type:'sokile.agent.readiness'}),{fetchImpl});
+    assert.equal(res.statusCode,503);
+    assert.deepEqual(res.jsonBody,{error:'dispatch_unavailable',upstream_status:401,code:expected});
+    assert.doesNotMatch(JSON.stringify(res.jsonBody),/private upstream/);
+  }
+});
+
 test('email parser refuses lists, headers and lookalike wrappers', () => {
   assert.equal(normalizedEmail(' Agency <TEST@agency.example> '),'test@agency.example');
   for (const value of ['a@example.com,b@example.com','a@example.com\nBcc: other@example.com','One <a@example.com> <b@example.com>','a@example.com trailing','not-an-email']) assert.equal(normalizedEmail(value),null);

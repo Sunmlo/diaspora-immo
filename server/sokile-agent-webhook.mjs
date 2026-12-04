@@ -158,12 +158,20 @@ export function createWebhookHandler({ env = process.env, fetchImpl = fetch, now
           headers: { 'Content-Type': 'application/json', apikey: env.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}` },
           body: JSON.stringify(action), signal: AbortSignal.timeout(20000),
         });
-        if (!worker.ok) throw new InputError('temporarily_unavailable', 503);
+        if (!worker.ok && action.action !== 'readiness') throw new InputError('temporarily_unavailable', 503);
         return worker;
       };
       // Maintenance still requires the dedicated raw-body signature. No unauthenticated health leak.
       if (event?.type === 'sokile.agent.readiness') {
         const worker = await callWorker({action:'readiness'});
+        if (!worker.ok) {
+          let details = {};
+          try { details = await worker.json(); } catch { /* No free-form upstream content is exposed. */ }
+          const code = details?.error || details?.message;
+          const allowed = new Set(['unauthorized', 'configuration_unavailable', 'database_unavailable', 'Invalid JWT', 'Missing authorization header']);
+          return res.status(503).json({error:'dispatch_unavailable',upstream_status:worker.status,
+            code:allowed.has(code) ? code : 'unclassified'});
+        }
         const readiness = await worker.json();
         return res.status(200).json({ok:true,readiness});
       }
