@@ -8,28 +8,33 @@ const received = '2026-12-04T12:50:00Z', drafted = '2026-12-04T12:50:30Z';
 const service = 'local-test-service-secret', key = 'local-test-provider-secret';
 const asJSON = (body, status = 200) => new Response(JSON.stringify(body), { status });
 function fixture(options = {}) {
+  const activeInbox = options.context?.inbox_id || inboxId, activeCfg = INBOXES[activeInbox];
   const context = { state:'ready', enabled:true, inbox_id:inboxId, thread_id:'thread-one', inbound_email_id:'incoming-one',
     draft_id:'draft-one', source:'agent', sender_email:'agency@example.com', received_at:received, draft_event_at:drafted,
     agency_id:'10000000-0000-4000-8000-000000000001', is_test:false, blocker:null, outbox_state:null, ...options.context };
   const draft = { id:'draft-one', type:'reply', thread_id:'thread-one', reply_to_email_id:'incoming-one', email_id:null,
     updated_at:drafted, to:['agency@example.com'], cc:[], bcc:[], attachments:[], text:'DO NOT SEND NATIVE CONTENT', ...options.draft };
-  const inbound = { id:'incoming-one', direction:'inbound', from:'Agent <agency@example.com>', to:[cfg.address],
+  const inbound = { id:'incoming-one', direction:'inbound', from:'Agent <agency@example.com>', to:[activeCfg.address],
     reply_to:[], cc:[], bcc:[], attachments:[], subject:'Sokilé', received_at:received, text:'Bonjour, est-ce gratuit ? Merci.', ...options.inbound };
   const thread = { id:'thread-one', folder:'inbox', labels:[], ...options.thread };
   const messages = options.messages || [{ id:'incoming-one', direction:'inbound', received_at:received }];
-  const calls = [], sends = [], decisions = [], cancelled = [], finishes = [];
+  const calls = [], sends = [], decisions = [], cancelled = [], finishes = [], envReads = [];
   let draftReads = 0;
   const fetchImpl = async (url, init = {}) => {
     const body = init.body ? JSON.parse(init.body) : null;
-    calls.push({url,method:init.method || 'GET',body});
+    calls.push({url,method:init.method || 'GET',body,headers:new Headers(init.headers),redirect:init.redirect,signal:init.signal});
     const rpc = /\/rpc\/(.+)$/.exec(url)?.[1];
     if (rpc) {
+      const expected = options.acceptedCredential || service;
+      if (new Headers(init.headers).get('apikey') !== expected) return asJSON({},403);
+      assert.equal(new Headers(init.headers).get('authorization'),expected.startsWith('sb_') ? null : `Bearer ${expected}`);
       if (options.rpc) {
-        const result = await options.rpc(rpc, body, { context, calls });
+        const result = await options.rpc(rpc, body, { context, calls, init });
         if (result !== undefined) return result;
       }
       switch (rpc) {
         case 'sokile_agent_dispatch_readiness': return asJSON({enabled:options.enabled ?? false,daily_limit:20,hourly_limit:5});
+        case 'sokile_agent_provider_key': return asJSON(Object.hasOwn(options,'providerKey') ? options.providerKey : key);
         case 'sokile_agent_dispatch_context': return asJSON(context);
         case 'sokile_agent_dispatch_decision': decisions.push(body); return asJSON({state:body.p_state});
         case 'sokile_agent_dispatch_claim': return asJSON(options.claim || {state:'claimed',id:'outbox-one',token:'lease-one'});
@@ -40,8 +45,9 @@ function fixture(options = {}) {
       }
     }
     assert.ok(url.startsWith('https://api.resend.com/'));
+    assert.equal(new Headers(init.headers).get('authorization'),`Bearer ${Object.hasOwn(options,'providerKey') ? options.providerKey : key}`);
     if (init.method === 'POST') {
-      assert.equal(url, `https://api.resend.com/inboxes/${inboxId}/threads/thread-one/emails/incoming-one/reply`);
+      assert.equal(url, `https://api.resend.com/inboxes/${activeInbox}/threads/thread-one/emails/incoming-one/reply`);
       assert.equal(init.headers['Idempotency-Key'], 'sokile-basic/outbox-one');
       sends.push(body);
       if (options.send) return options.send(url,init);
@@ -64,13 +70,13 @@ function fixture(options = {}) {
     if (url.endsWith('/emails?limit=100')) return asJSON({data:draftReads > 1 && options.secondMessages ? options.secondMessages : messages,has_more:options.hasMore ?? false});
     throw new Error(`Unexpected request ${url}`);
   };
-  const values = {SUPABASE_URL:'https://nhyejaubfxjmmuvetayw.supabase.co',SUPABASE_SERVICE_ROLE_KEY:service,RESEND_API_KEY:key,...options.env};
-  const handler = createDispatchHandler({ env:name => values[name], fetchImpl, now:() => clock });
+  const values = {SUPABASE_URL:'https://nhyejaubfxjmmuvetayw.supabase.co',SUPABASE_SERVICE_ROLE_KEY:service,RESEND_API_KEY:'old-runtime-secret-never-used',...options.env};
+  const handler = createDispatchHandler({ env:name => {envReads.push(name);return values[name];}, fetchImpl, now:() => clock });
   const run = async (body={action:'dispatch',event_key:'evt-one'}, auth=`Bearer ${service}`, method='POST') => {
     const response = await handler(new Request('https://local.invalid/worker', {method,headers:{authorization:auth,'Content-Type':'application/json'}, ...(method==='POST'?{body:JSON.stringify(body)}:{})}));
     return { status:response.status, body:await response.json() };
   };
-  return {run,calls,sends,decisions,cancelled,finishes};
+  return {run,calls,sends,decisions,cancelled,finishes,envReads};
 }
 
 test('only exact whole questions select a versioned template', () => {
@@ -83,14 +89,81 @@ test('only exact whole questions select a versioned template', () => {
   assert.equal(emailAddress('a@example.com\r\nBcc: other@example.com'),null);
 });
 
-test('exact service authentication and request schema reject unsafe caller input before I/O', async () => {
+test('malformed authentication and request schema reject unsafe caller input before I/O', async () => {
   const h=fixture();
-  assert.equal((await h.run(undefined,'Bearer different')).status,401);
+  assert.equal((await h.run(undefined,'Basic different')).status,401);
+  assert.equal((await h.run(undefined,'Bearer '+ 'x'.repeat(4096))).status,401);
   assert.equal((await h.run({action:'dispatch',event_key:'evt-one',text:'arbitrary'})).status,400);
   assert.equal((await h.run({action:'dispatch',event_key:'../other'})).status,400);
   assert.equal((await h.run(undefined,undefined,'GET')).status,405);
   assert.equal(h.calls.length,0);
   assert.equal((await fixture({env:{SUPABASE_URL:'https://other.invalid'}}).run()).status,503);
+});
+
+test('a different valid service credential is verified by the fixed RPC and reused',async()=>{
+  const credential='local-alternate-service-jwt';
+  const h=fixture({acceptedCredential:credential,context:{enabled:false,is_test:true}}),r=await h.run(undefined,`Bearer ${credential}`);
+  assert.equal(r.status,200);assert.equal(r.body.state,'preview');assert.equal(h.sends.length,0);
+  assert.equal(h.calls[0].url,'https://nhyejaubfxjmmuvetayw.supabase.co/rest/v1/rpc/sokile_agent_dispatch_readiness');
+  assert.deepEqual(h.calls[0].body,{});
+  for(const c of h.calls.filter(c=>c.url.includes('/rest/v1/rpc/'))) {
+    assert.equal(c.headers.get('apikey'),credential);assert.equal(c.headers.get('authorization'),`Bearer ${credential}`);
+    assert.equal(c.redirect,'error');assert.ok(c.signal instanceof AbortSignal);
+  }
+  assert.ok(!JSON.stringify(r.body).includes(credential));assert.ok(!JSON.stringify(r.body).includes(service));
+});
+
+test('modern service credentials use apikey only for validation and subsequent database work',async()=>{
+  const credential='sb_secret_local_fixture_only';
+  const h=fixture({acceptedCredential:credential,context:{enabled:false,is_test:true}}),r=await h.run(undefined,`Bearer ${credential}`);
+  assert.equal(r.status,200);assert.equal(r.body.state,'preview');assert.equal(h.sends.length,0);
+  for(const c of h.calls.filter(c=>c.url.includes('/rest/v1/rpc/'))) {
+    assert.equal(c.headers.get('apikey'),credential);assert.equal(c.headers.get('authorization'),null);
+  }
+});
+
+test('fallback readiness reuses its strictly validated config without a second auth probe',async()=>{
+  const credential='local-second-service';
+  const h=fixture({acceptedCredential:credential}),r=await h.run({action:'readiness'},`Bearer ${credential}`);
+  assert.equal(r.status,200);assert.equal(r.body.configured,true);assert.equal(r.body.enabled,false);
+  assert.equal(h.calls.filter(c=>c.url.endsWith('/sokile_agent_dispatch_readiness')).length,1);
+  assert.equal(h.calls.filter(c=>c.url.endsWith('/sokile_agent_provider_key')).length,1);assert.equal(h.sends.length,0);
+});
+
+for(const credential of ['local-anonymous-token','local-ordinary-user-jwt','sb_publishable_local_fixture_only']) test(`unprivileged ${credential} is refused before Resend`,async()=>{
+  const h=fixture(),r=await h.run({action:'readiness'},`Bearer ${credential}`);
+  assert.equal(r.status,401);assert.deepEqual(r.body,{error:'unauthorized'});assert.equal(h.calls.length,1);
+  assert.equal(h.calls[0].headers.get('apikey'),credential);assert.equal(h.sends.length,0);
+  assert.ok(!h.calls.some(c=>c.url.startsWith('https://api.resend.com')));
+});
+
+for(const status of [401,403]) test(`auth RPC ${status} refuses with 401 and never retries using runtime credentials`,async()=>{
+  const credential='local-alternate-service';
+  const h=fixture({acceptedCredential:credential,rpc:()=>asJSON({message:'private rejected key detail'},status)}),r=await h.run(undefined,`Bearer ${credential}`);
+  assert.equal(r.status,401);assert.deepEqual(r.body,{error:'unauthorized'});assert.equal(h.calls.length,1);assert.equal(h.sends.length,0);
+});
+
+const invalidAuthBodies=[null,[],{}, {enabled:false,daily_limit:20}, {enabled:'false',daily_limit:20,hourly_limit:5},
+  {enabled:false,daily_limit:21,hourly_limit:5},{enabled:false,daily_limit:20,hourly_limit:6},
+  {enabled:false,daily_limit:0,hourly_limit:5},{enabled:false,daily_limit:20,hourly_limit:1.5},
+  {enabled:false,daily_limit:20,hourly_limit:5,extra:'private'}];
+for(const [i,body] of invalidAuthBodies.entries()) test(`auth RPC malformed config ${i+1} fails closed before Resend`,async()=>{
+  const credential='local-alternate-service';
+  const h=fixture({acceptedCredential:credential,rpc:()=>asJSON(body)}),r=await h.run(undefined,`Bearer ${credential}`);
+  assert.equal(r.status,503);assert.deepEqual(r.body,{error:'database_unavailable'});assert.equal(h.calls.length,1);assert.equal(h.sends.length,0);
+});
+
+for(const mode of ['network','timeout','redirect','429','500','201','invalid_json','oversize']) test(`auth RPC ${mode} is bounded and fails before Resend`,async()=>{
+  const credential='local-alternate-service';
+  const h=fixture({acceptedCredential:credential,rpc:()=>{
+    if(mode==='network') throw new Error('network failure with private detail');
+    if(mode==='timeout') throw new DOMException('timeout','TimeoutError');
+    if(mode==='invalid_json') return new Response('not json');
+    if(mode==='oversize') return new Response(' '.repeat(2048));
+    return asJSON({},mode==='redirect'?302:Number(mode));
+  }}),r=await h.run(undefined,`Bearer ${credential}`);
+  assert.equal(r.status,503);assert.deepEqual(r.body,{error:'database_unavailable'});assert.equal(h.calls.length,1);assert.equal(h.sends.length,0);
+  assert.equal(h.calls[0].redirect,'error');assert.ok(h.calls[0].signal instanceof AbortSignal);
 });
 
 test('readiness is sanitized GET-only and reports disabled despite readable inboxes', async () => {
@@ -103,17 +176,69 @@ test('readiness is sanitized GET-only and reports disabled despite readable inbo
   assert.equal(h.sends.length,0); assert.ok(!JSON.stringify(result.body).includes(key)); assert.ok(!JSON.stringify(result.body).includes(service));
 });
 
-test('readiness distinguishes absent and read-restricted key without exposing provider bodies', async () => {
-  const absent=fixture({env:{RESEND_API_KEY:undefined}}), a=await absent.run({action:'readiness'});
-  assert.equal(a.body.resend_key_present,false); assert.equal(a.body.configured,false); assert.equal(absent.calls.length,1);
+test('readiness distinguishes absent and read-restricted Vault key without exposing provider bodies', async () => {
+  const absent=fixture({providerKey:null}), a=await absent.run({action:'readiness'});
+  assert.equal(a.body.resend_key_present,false); assert.equal(a.body.configured,false); assert.equal(absent.calls.length,2);
+  assert.ok(!absent.envReads.includes('RESEND_API_KEY'));
   const denied=fixture({provider:()=>asJSON({message:'private detail'},403)}), b=await denied.run({action:'readiness'});
   assert.equal(b.body.configured,false); assert.deepEqual(b.body.inbox_checks.map(c=>c.http_status),[403,403]);
   assert.ok(!JSON.stringify(b).includes('private detail'));
 });
 
+test('Vault is accessed only after authorization, with no-argument RPC and no secret in output',async()=>{
+  const credential='local-alternate-service';
+  const h=fixture({acceptedCredential:credential}),r=await h.run({action:'readiness'},`Bearer ${credential}`);
+  assert.equal(r.status,200);assert.equal(h.calls[0].url.endsWith('/sokile_agent_dispatch_readiness'),true);
+  const lookup=h.calls.findIndex(c=>c.url.endsWith('/sokile_agent_provider_key'));
+  assert.ok(lookup>0);assert.deepEqual(h.calls[lookup].body,{});assert.equal(h.calls[lookup].headers.get('apikey'),credential);
+  assert.ok(h.calls.findIndex(c=>c.url.startsWith('https://api.resend.com'))>lookup);
+  assert.ok(!JSON.stringify(r.body).includes(key));assert.ok(!h.envReads.includes('RESEND_API_KEY'));
+  const denied=fixture(),bad=await denied.run({action:'readiness'},'Bearer anonymous-fixture');
+  assert.equal(bad.status,401);assert.ok(!denied.calls.some(c=>c.url.endsWith('/sokile_agent_provider_key')));
+});
+
+test('a rejected Vault provider key never falls back to the runtime secret',async()=>{
+  const h=fixture({provider:()=>asJSON({},401)}),r=await h.run();
+  assert.equal(r.status,200);assert.equal(r.body.reason,'key_scope');assert.equal(h.sends.length,0);
+  assert.ok(!h.envReads.includes('RESEND_API_KEY'));
+  assert.equal(h.calls.filter(c=>c.url.endsWith('/sokile_agent_provider_key')).length,1);
+  const providerCalls=h.calls.filter(c=>c.url.startsWith('https://api.resend.com'));
+  assert.equal(providerCalls.length,1);assert.ok(providerCalls.every(c=>c.headers.get('authorization')===`Bearer ${key}`));
+});
+
+test('Vault lookup failure is retry-safe and reaches no provider',async()=>{
+  const h=fixture({rpc:name=>name==='sokile_agent_provider_key'?asJSON({},503):undefined}),r=await h.run({action:'readiness'});
+  assert.equal(r.status,503);assert.deepEqual(r.body,{error:'database_unavailable'});
+  assert.ok(!h.calls.some(c=>c.url.startsWith('https://api.resend.com')));assert.ok(!h.envReads.includes('RESEND_API_KEY'));
+});
+
+test('missing or malformed Vault values never use a runtime alternative',async()=>{
+  for(const providerKey of [null,{},[], 'short', 'invalid\nkey-that-must-not-be-a-header']) {
+    const h=fixture({providerKey}),r=await h.run();
+    assert.equal(r.status,200);assert.equal(r.body.reason,'key_unavailable');assert.equal(h.sends.length,0);
+    assert.ok(!h.calls.some(c=>c.url.startsWith('https://api.resend.com')));assert.ok(!h.envReads.includes('RESEND_API_KEY'));
+  }
+  const h=fixture({providerKey:'x'.repeat(2048)}),r=await h.run();
+  assert.equal(r.status,503);assert.ok(!h.calls.some(c=>c.url.startsWith('https://api.resend.com')));
+});
+
 test('ordinary dispatch is disabled at the switch with no provider call', async () => {
   const h=fixture({context:{enabled:false}});
   assert.equal((await h.run()).body.state,'disabled'); assert.equal(h.calls.length,1); assert.equal(h.sends.length,0);
+});
+
+test('the exact observed forwarding alias is accepted only for the existing contact Inbox',async()=>{
+  const contact='ae9b8ad5-54ec-4953-92d4-7b50db5b73c2', alias='899354f3@yoonexo.resend.app';
+  const accepted=fixture({context:{inbox_id:contact},inbound:{to:[alias]}}),ok=await accepted.run();
+  assert.equal(ok.body.state,'sent');assert.equal(accepted.sends.length,1);
+  assert.equal(accepted.sends[0].text,TEMPLATES.free_v1);
+  assert.ok(!Object.hasOwn(accepted.sends[0],'to'));
+  const wrongBox=fixture({inbound:{to:[alias]}}),denied=await wrongBox.run();
+  assert.equal(denied.body.reason,'multiple_recipients');assert.equal(wrongBox.sends.length,0);
+  for(const to of [['other@yoonexo.resend.app'],['contact@sokile.com'],[alias,INBOXES[contact].address]]) {
+    const h=fixture({context:{inbox_id:contact},inbound:{to}}),r=await h.run();
+    assert.equal(r.body.reason,'multiple_recipients');assert.equal(h.sends.length,0);
+  }
 });
 
 test('successful mocked dispatch sends only the static reply after the final durable gate', async () => {
