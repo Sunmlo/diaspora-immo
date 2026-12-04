@@ -88,10 +88,11 @@ export function normalizeEvent(event, eventKey, inboxConfig) {
     ? data.added.map(label => identifier(label?.id)).filter(Boolean).slice(0,100) : [];
   const sender = direction === 'inbound' ? normalizedEmail(email.from) : null;
   const subject = typeof email.subject === 'string' ? email.subject : '';
+  const testRecipients = [cfg.address, ...(Array.isArray(cfg.testRecipients) ? cfg.testRecipients : [])];
   // This flag excludes internal fixtures from statistics only; it grants no privilege.
   const isTest = direction === 'inbound' && cfg.testSender && sender === cfg.testSender
     && subject.startsWith('TEST INTERNE SOKILE')
-    && Array.isArray(email.to) && email.to.some(to => normalizedEmail(to) === cfg.address);
+    && Array.isArray(email.to) && email.to.some(to => testRecipients.includes(normalizedEmail(to)));
   const recipients = Array.isArray(email.to) ? email.to : draft.to;
   const recipient = direction === 'outbound' && Array.isArray(recipients) && recipients.length === 1
     ? normalizedEmail(recipients[0]) : null;
