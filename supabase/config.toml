@@ -9,3 +9,7 @@ verify_jwt = false
 # Signed Vercel inbox events; exact service-role authorization is checked again inside.
 [functions.sokile-agent-dispatch]
 verify_jwt = true
+
+# Retired installation probe: always 410, with no external or database operations.
+[functions.sokile-agent-internal-probe]
+verify_jwt = false
