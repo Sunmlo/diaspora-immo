@@ -5,3 +5,7 @@ verify_jwt = false
 # Auth vérifiée côté serveur pour les essais ; signature Stripe pour /webhook.
 [functions.payments-test]
 verify_jwt = false
+
+# Signed Vercel inbox events; exact service-role authorization is checked again inside.
+[functions.sokile-agent-dispatch]
+verify_jwt = true
