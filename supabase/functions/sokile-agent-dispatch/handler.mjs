@@ -7,6 +7,7 @@ export const INBOXES = Object.freeze({
   }),
   'ae9b8ad5-54ec-4953-92d4-7b50db5b73c2': Object.freeze({
     address: 'contact@notifications.sokile.com', stopLabel: '0e249fae-0682-41ae-8b33-3674455b7c96',
+    incomingAliases: ['899354f3@yoonexo.resend.app'],
     reviewLabels: ['01e4c3e1-0f75-484b-972a-0c6919871f0a', '4b49523f-66c2-41b7-bbb5-e4a1f2ffa28b'],
   }),
 });
@@ -83,6 +84,18 @@ function safeContext(context) {
     && id(context.thread_id) && id(context.inbound_email_id) && id(context.draft_id)
     && context.source === 'agent';
 }
+function validDispatchConfig(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    && Object.keys(value).length === 3 && Object.keys(value).every(k => ['enabled', 'daily_limit', 'hourly_limit'].includes(k))
+    && typeof value.enabled === 'boolean'
+    && Number.isInteger(value.daily_limit) && value.daily_limit >= 1 && value.daily_limit <= 20
+    && Number.isInteger(value.hourly_limit) && value.hourly_limit >= 1 && value.hourly_limit <= 5;
+}
+function databaseHeaders(credential) {
+  // Modern API keys belong on apikey; legacy service JWTs also use Authorization.
+  return { apikey: credential, 'Content-Type': 'application/json',
+    ...(credential.startsWith('sb_') ? {} : { Authorization: `Bearer ${credential}` }) };
+}
 function stopLabel(thread, cfg) {
   return !Array.isArray(thread.labels) || thread.labels.some(label => label?.id === cfg.stopLabel
     || (typeof label?.name === 'string' && normalize(label.name).trim() === 'desinscription'));
@@ -102,7 +115,8 @@ function validateProviderState(context, cfg, draft, inbound, thread, messages, n
     return 'subject_out_of_scope';
   const sender = emailAddress(inbound.from), recipient = context.sender_email;
   if (!sender || sender !== recipient || Object.values(INBOXES).some(x => x.address === sender)) return 'sender_mismatch';
-  if (!Array.isArray(inbound.to) || inbound.to.length !== 1 || emailAddress(inbound.to[0]) !== cfg.address) return 'multiple_recipients';
+  if (!Array.isArray(inbound.to) || inbound.to.length !== 1
+      || (emailAddress(inbound.to[0]) !== cfg.address && !cfg.incomingAliases?.includes(emailAddress(inbound.to[0])))) return 'multiple_recipients';
   if (!Array.isArray(inbound.reply_to) || (inbound.reply_to.length && (inbound.reply_to.length !== 1 || emailAddress(inbound.reply_to[0]) !== sender))) return 'reply_to_mismatch';
   if (![inbound.cc, inbound.bcc, inbound.attachments, draft.cc, draft.bcc, draft.attachments].every(x => Array.isArray(x) && x.length === 0)) return 'copies_or_attachments';
   if (!Array.isArray(draft.to) || draft.to.length !== 1 || emailAddress(draft.to[0]) !== sender) return 'draft_recipient_mismatch';
@@ -122,25 +136,49 @@ export function createDispatchHandler({ env = name => globalThis.Deno?.env.get(n
     if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
     const service = env('SUPABASE_SERVICE_ROLE_KEY');
     if (!service || env('SUPABASE_URL')?.replace(/\/$/, '') !== DATABASE) return json({ error: 'configuration_unavailable' }, 503);
-    if (!await sameSecret(request.headers.get('authorization') || '', `Bearer ${service}`)) return json({ error: 'unauthorized' }, 401);
+    const authorization = request.headers.get('authorization') || '';
+    const credential = authorization.length <= 4096 ? /^Bearer ([!-~]+)$/.exec(authorization)?.[1] : null;
+    if (!credential) return json({ error: 'unauthorized' }, 401);
+    let authenticatedConfig = null;
+    if (!await sameSecret(authorization, `Bearer ${service}`)) {
+      // Validate the caller's effective service_role privileges on this fixed,
+      // read-only RPC. Never substitute the runtime credential for this probe.
+      let response;
+      try {
+        response = await fetchImpl(`${DATABASE}/rest/v1/rpc/sokile_agent_dispatch_readiness`, {
+          method: 'POST', headers: databaseHeaders(credential), body: '{}', redirect: 'error', signal: AbortSignal.timeout(10000),
+        });
+      } catch { return json({ error: 'database_unavailable' }, 503); }
+      if ([401, 403].includes(response.status)) return json({ error: 'unauthorized' }, 401);
+      if (response.status !== 200) return json({ error: 'database_unavailable' }, 503);
+      try { authenticatedConfig = await boundedJSON(response, 1024); }
+      catch { return json({ error: 'database_unavailable' }, 503); }
+      if (!validDispatchConfig(authenticatedConfig)) return json({ error: 'database_unavailable' }, 503);
+    }
     let input;
     try { input = await boundedJSON(request, 4096); } catch { return json({ error: 'invalid_request' }, 400); }
     if (!input || Array.isArray(input) || !['readiness', 'dispatch'].includes(input.action)
         || Object.keys(input).some(k => !['action', 'event_key'].includes(k))
         || (input.action === 'dispatch' && !id(input.event_key))) return json({ error: 'invalid_request' }, 400);
-    const resend = env('RESEND_API_KEY');
-    const rpc = async (name, body = {}) => {
+    let resend = null;
+    const rpc = async (name, body = {}, maxBytes = MAX_BYTES) => {
       let response;
       try { response = await fetchImpl(`${DATABASE}/rest/v1/rpc/${name}`, { method: 'POST',
-        headers: { apikey: service, Authorization: `Bearer ${service}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(body), signal: AbortSignal.timeout(10000) }); }
+        headers: databaseHeaders(credential),
+        body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(10000) }); }
       catch { throw new Fault('database_unavailable'); }
       if (!response.ok) throw new Fault('database_unavailable');
-      try { return await boundedJSON(response); } catch { throw new Fault('database_unavailable'); }
+      try { return await boundedJSON(response, maxBytes); } catch { throw new Fault('database_unavailable'); }
+    };
+    const loadProviderKey = async () => {
+      // This no-argument RPC exposes only the dedicated Vault secret to service_role.
+      // It is reached only after caller authorization; never fall back to runtime keys.
+      const value = await rpc('sokile_agent_provider_key', {}, 1024);
+      return typeof value === 'string' && value.length >= 16 && value.length <= 512 && /^[!-~]+$/.test(value) ? value : null;
     };
     const getProvider = async path => {
       let response;
-      try { response = await fetchImpl(`${PROVIDER}${path}`, { headers: { Authorization: `Bearer ${resend}` }, signal: AbortSignal.timeout(10000) }); }
+      try { response = await fetchImpl(`${PROVIDER}${path}`, { headers: { Authorization: `Bearer ${resend}` }, redirect: 'error', signal: AbortSignal.timeout(10000) }); }
       catch { throw new Fault('provider_unavailable'); }
       if ([401, 403].includes(response.status)) throw new Fault('key_scope', response.status);
       if (response.status === 404) throw new Fault('provider_item_missing', 404);
@@ -150,7 +188,9 @@ export function createDispatchHandler({ env = name => globalThis.Deno?.env.get(n
     let claim = null, submitted = false;
     try {
       if (input.action === 'readiness') {
-        const config = await rpc('sokile_agent_dispatch_readiness');
+        const config = authenticatedConfig || await rpc('sokile_agent_dispatch_readiness');
+        if (!validDispatchConfig(config)) throw new Fault('database_unavailable');
+        resend = await loadProviderKey();
         const checks = [];
         for (const [inboxId, cfg] of Object.entries(INBOXES)) {
           let check = { readable: false, address_matches: false, http_status: null };
@@ -182,6 +222,7 @@ export function createDispatchHandler({ env = name => globalThis.Deno?.env.get(n
         return json({ ok: true, state, reason, ...(template ? { template_id: template } : {}) });
       };
       if (!context.is_test && context.blocker) return decision(context.blocker === 'opt_out' || context.blocker === 'already_answered' ? 'suppressed' : 'needs_review', context.blocker);
+      resend = await loadProviderKey();
       if (!resend) return decision('needs_review', 'key_unavailable');
       const cfg = INBOXES[context.inbox_id], base = `/inboxes/${context.inbox_id}`;
       const readState = async () => {
@@ -235,7 +276,7 @@ export function createDispatchHandler({ env = name => globalThis.Deno?.env.get(n
       try {
         response = await fetchImpl(`${PROVIDER}${base}/threads/${context.thread_id}/emails/${context.inbound_email_id}/reply`, {
           method: 'POST', headers: { Authorization: `Bearer ${resend}`, 'Content-Type': 'application/json', 'Idempotency-Key': gate.idempotency_key },
-          body: JSON.stringify(payload), signal: AbortSignal.timeout(10000),
+          body: JSON.stringify(payload), redirect: 'error', signal: AbortSignal.timeout(10000),
         });
         if (!response.ok) throw new Fault([401, 403].includes(response.status) ? 'key_scope' : 'submission_unknown', response.status);
         sent = await boundedJSON(response);

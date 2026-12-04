@@ -92,6 +92,11 @@ test('internal test exclusion requires actual sender, subject marker and dedicat
   assert.equal(normalizeEvent(fixture,'msg_1',config).is_test,true);
   fixture.data.email.to = ['another@example.com'];
   assert.equal(normalizeEvent(fixture,'msg_1',config).is_test,false);
+  const withAlias = {...config,[inbox]:{...config[inbox],testRecipients:['internal-alias@example.com']}};
+  fixture.data.email.to = ['internal-alias@example.com'];
+  assert.equal(normalizeEvent(fixture,'msg_1',withAlias).is_test,true);
+  fixture.data.email.from = 'stranger@example.com';
+  assert.equal(normalizeEvent(fixture,'msg_1',withAlias).is_test,false);
 });
 
 test('only the configured opt-out label triggers stop, not arbitrary name or subject', () => {
