@@ -7,11 +7,15 @@ Le schéma privé a été installé dans Supabase avec la migration
 tables étaient vides ; les droits et la RLS ont été contrôlés. Les tests de ce
 dépôt utilisent une base locale et des fournisseurs simulés.
 
-**Le raccordement demeure désactivé : aucune clé Instantly créée, aucun webhook
-installé et aucun événement réel testé.** La création de l'accès permanent attend
-une autorisation explicite. Déployer la route fermée ne change pas cet état. Le
-checkpoint privé `instantly_server_integration` doit rester bloqué pour
-`access_approval_required`, distinct du suivi existant `instantly_email`.
+**L'accès a été autorisé : la clé Instantly à huit droits et le secret du webhook
+sont stockés comme paramètres sensibles sur Vercel. Le raccordement reste
+désactivé (`SOKILE_INSTANTLY_ENABLED=false`) ; aucun webhook ni événement n'a été
+créé.** Les lectures API ont été refusées par Cloudflare : HTTP 403, erreur 1010,
+`browser_signature_banned`, avec `retryable=false` et `owner_action_required`.
+Les tentatives sont arrêtées ; la résolution relève du propriétaire et du
+fournisseur, sans changement d'agent utilisateur, de chemin ou de relais pour
+contourner le refus. Le checkpoint privé `instantly_server_integration` doit
+refléter ce blocage API, distinct du suivi existant `instantly_email`.
 
 Les résultats de déploiement et de recette réelle doivent être inscrits dans ce
 checkpoint avant de déclarer ce canal actif. Les tests locaux ne prouvent ni
@@ -159,20 +163,25 @@ URL privée ou réponse brute du fournisseur ne doivent apparaître dans les log
 
 ## Recette et activation restantes
 
-1. Obtenir l'autorisation explicite de l'accès permanent à ces huit scopes. Aucun
-   nouvel essai de création n'a suivi le refus initial de l'approbation automatique.
-2. Créer/configurer les secrets via l'interface sécurisée et définir uniquement le
-   workspace, la campagne pilote et les comptes déjà autorisés. Garder la route
-   désactivée pendant cette préparation.
+1. Faire résoudre le refus d'accès API par le propriétaire et le fournisseur.
+   L'autorisation des huit droits est acquise ; ne pas recréer une clé ni élargir
+   ses droits pour traiter ce blocage.
+2. Après rétablissement de l'accès, vérifier la clé déjà stockée et définir les
+   identifiants réels du workspace, des campagnes et des comptes autorisés, ainsi
+   qu'une borne de collecte explicite. Garder la route désactivée pendant cette préparation.
 3. Relire les webhooks existants avant installation pour éviter tout doublon.
-   Souscrire seulement les campagnes retenues et les événements `email_sent`,
-   `reply_received`, `auto_reply_received`, `lead_unsubscribed`,
-   `lead_not_interested`, `email_bounced`. Utiliser l'URL `www.sokile.com` ci-dessus
-   et l'en-tête secret ; ne placer aucun secret dans l'URL.
-4. Activer explicitement et valider sur un échange interne déjà autorisé, exclu du
-   CRM par `testEmails`. Un test webhook synthétique dépourvu de message API réel
-   doit échouer à la relecture. Ne pas créer de campagne ou contacter une agence
-   pour contourner l'absence de fixture interne.
+   Prévoir cinq souscriptions par campagne retenue : `email_sent`, `reply_received`,
+   `lead_unsubscribed`, `lead_not_interested`, `email_bounced`. Les réponses
+   automatiques peuvent arriver avec le type de payload `auto_reply_received` via
+   la souscription `reply_received` ; ce n'est pas une sixième souscription.
+   Vérifier les types disponibles, utiliser l'URL `www.sokile.com` ci-dessus et
+   l'en-tête secret ; ne placer aucun secret dans l'URL.
+4. Après activation explicite, le test fournisseur `POST /webhooks/{id}/test`
+   vérifie uniquement le transport avec un payload synthétique. Un `200` avec
+   `ignored:true` ne prouve aucune inscription CRM. Valider séparément un événement
+   réel par le journal Instantly, l'email API correspondant et son inscription
+   unique. Un essai interne reste exclu du CRM par `testEmails` ; ne pas créer de
+   campagne ou contacter une agence pour obtenir une fixture.
 5. Vérifier les IDs réellement relus, la corrélation de réponse, les répétitions,
    l'exclusion des essais et le journal natif des webhooks. Valider séparément un
    arrêt dans un périmètre interne autorisé avant de déclarer la suppression externe
@@ -210,3 +219,5 @@ et les erreurs de pagination. Ils ne remplacent pas la recette fournisseur.
 - [Liste de blocage](https://developer.instantly.ai/api-reference/blocklistentry/list-block-list-entry)
 - [Ajout d'un blocage](https://developer.instantly.ai/api-reference/blocklistentry/create-block-list-entry)
 - [Configuration d'un webhook](https://developer.instantly.ai/api-reference/webhook/create-webhook)
+- [Souscriptions et types de payload](https://github.com/Instantly-ai/instantly-starter-kit/blob/main/docs/api/webhooks.md)
+- [Test synthétique d'un webhook](https://developer.instantly.ai/api-reference/webhook/test-a-webhook)
