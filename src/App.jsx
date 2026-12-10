@@ -3053,12 +3053,12 @@ function SokileApp() {
     return !window.location.hash && ["particulier","pro"].includes(value) ? value : null;
   });
   const [listingRequested, setListingRequested] = useState(Boolean(depositEntry));
-  useEffect(() => {
-    if (!depositEntry) return;
+  function clearDepositEntry() {
     const url = new URL(window.location.href);
+    if (!url.searchParams.has("depot")) return;
     url.searchParams.delete("depot");
     window.history.replaceState(window.history.state, "", url.pathname + url.search);
-  }, [depositEntry]);
+  }
   useEffect(()=>{
     const hash=new URLSearchParams(signupCallback.slice(1));
     if(hash.get("type")!=="signup"||!hash.get("access_token")||!hash.get("refresh_token"))return;
@@ -4068,13 +4068,13 @@ button,input,select,textarea{font-size:inherit}
 
       {/* MODALS */}
       <PropertyModal onBudget={openBudget} p={selectedProp} onClose={()=>setSelectedProp(null)} onSaveFromModal={handleSave} onVerify={p=>openAnnuaire("Vérification terrain",p.country)}/>
-      {showLogin&&<LoginModal listingSignup={listingRequested} initialAccountType={listingRequested && partnerType ? partnerType : new URLSearchParams(window.location.search).get("inscription")==="pro"?"pro":"particulier"} initialAgency={new URLSearchParams(window.location.search).get("agence")||""} giftProject={giftSignup} initialMode={showLogin==="signup"?"signup":"login"} onClose={()=>{setShowLogin(false);setGiftSignup(null);setStayPreset(null);setListingRequested(false);}} onLogin={u=>{
+      {showLogin&&<LoginModal listingSignup={listingRequested} initialAccountType={listingRequested && partnerType ? partnerType : new URLSearchParams(window.location.search).get("inscription")==="pro"?"pro":"particulier"} initialAgency={new URLSearchParams(window.location.search).get("agence")||""} giftProject={giftSignup} initialMode={showLogin==="signup"?"signup":"login"} onClose={()=>{setShowLogin(false);setGiftSignup(null);setStayPreset(null);setListingRequested(false);clearDepositEntry();}} onLogin={u=>{
         setUser(u);setShowLogin(false);setGiftSignup(null);
         if(listingRequested){setListingRequested(false);setPartnerType(u.account_type==="pro"?"pro":"particulier");setShowPartner(true);}
       }}/>}
       {showAlert&&<AlertModal onClose={()=>setShowAlert(false)} filters={{country:filterCountry,region:filterRegion,transaction:filterTransaction,nature:filterNature,natureLabel:filterNature!=="Tous"?(NATURES[filterNature]?.label||filterNature):"",search,priceMin:filterPriceMin,priceMax:filterPriceMax,surfaceMin:filterSurfaceMin,surfaceMax:filterSurfaceMax,rooms:filterRooms,equipements:filterEquipements,verified:false}} user={vu} rpc={alertRpc} onCreated={()=>setAlertsRefresh(v=>v+1)}/>}
       {showBulkImport&&programPublisher&&<BulkImport user={vu} schema={BULK_SCHEMA} api={{read:lire,write:ecrire,upload:envoyerPhotos,verification:proVerificationApi,link:linkImportApi(SUPABASE_URL,SUPABASE_KEY)}} onClose={()=>setShowBulkImport(false)} onSaved={()=>setMyPropsRefresh(x=>x+1)}/>}
-      {showPartner&&<PartnerModal onClose={()=>{setShowPartner(false);setStayPreset(null);setListingRequested(false);}} user={vu} defaultType={partnerType} stayPreset={stayPreset} onSaved={()=>setMyPropsRefresh(x=>x+1)}/>}
+      {showPartner&&<PartnerModal onClose={()=>{setShowPartner(false);setStayPreset(null);setListingRequested(false);clearDepositEntry();}} user={vu} defaultType={partnerType} stayPreset={stayPreset} onSaved={()=>setMyPropsRefresh(x=>x+1)}/>}
       {editingProp&&<PartnerModal onClose={()=>setEditingProp(null)} user={vu} existing={editingProp} onSaved={()=>setMyPropsRefresh(x=>x+1)}/>} 
       {(showServiceForm||editingService)&&vu&&<ServiceFormModal onClose={()=>{setShowServiceForm(false);setEditingService(null);}} user={vu} existing={editingService} onSaved={()=>setProRefresh(x=>x+1)}/>}
       {(showPub||editingPub)&&<PubFormModal onClose={()=>{setShowPub(false);setEditingPub(null);}} user={vu} existing={editingPub} onSaved={()=>setProRefresh(x=>x+1)}/>}
