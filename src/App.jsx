@@ -467,7 +467,7 @@ async function updatePassword(accessToken, password) {
   return readAuthResponse(res);
 }
 // ─── LOGIN MODAL ──────────────────────────────────
-function LoginModal({ onClose, onLogin, initialMode="login", initialAccountType="particulier", initialAgency="", giftProject=null }) {
+function LoginModal({ onClose, onLogin, initialMode="login", initialAccountType="particulier", initialAgency="", giftProject=null, listingSignup=false }) {
   const [callback] = useState(() => authCallbackState(window.location.hash));
   const recoveryToken = callback?.token || "";
   const [mode, setMode] = useState(callback?.mode || initialMode);
@@ -516,9 +516,9 @@ function LoginModal({ onClose, onLogin, initialMode="login", initialAccountType=
           }
         }
       } else if (mode==="signup") {
-        const d = await signUp(email, password, {name, phone:normalizePhone(phoneCode,phone)||"", account_type:accountType, agency:accountType==="pro"?agency:"", terms_accepted_at:new Date().toISOString(), terms_version:"2026-10-01", ...(cleanGift(giftProject)?{gift_project:cleanGift(giftProject)}:{})});
+        const d = await signUp(email, password, {name, phone:normalizePhone(phoneCode,phone)||"", account_type:accountType, agency:accountType==="pro"?agency:"", terms_accepted_at:new Date().toISOString(), terms_version:"2026-10-01", ...(listingSignup?{signup_intent:"listing"}:{}), ...(cleanGift(giftProject)?{gift_project:cleanGift(giftProject)}:{})});
         if (d.error) setError(d.error.message||"Erreur lors de l'inscription");
-        else { window.sokileAnalytics?.event("signup_request"); const session=userSessionFromAuth(d); if(session){onLogin(session);}else setSuccess(giftProject?"Vérifiez votre email pour confirmer votre compte, puis revenez sur sokile.com/cadeau et connectez-vous pour récupérer votre cadeau.":"Compte créé ! Vérifiez votre email."); }
+        else { window.sokileAnalytics?.event("signup_request"); const session=userSessionFromAuth(d); if(session){onLogin(session);}else setSuccess(giftProject?"Vérifiez votre email pour confirmer votre compte, puis revenez sur sokile.com/cadeau et connectez-vous pour récupérer votre cadeau.":listingSignup?"Ouvrez le lien reçu par e-mail pour confirmer votre adresse et commencer votre annonce. Pensez aussi aux courriers indésirables.":"Compte créé ! Vérifiez votre email."); }
       } else {
         const d = await signIn(email, password);
         const session = userSessionFromAuth(d);
@@ -3048,6 +3048,17 @@ function SokileApp() {
   }, [tab, sousOnglet, route.nom, route.id]);
   const [simulation, setSimulation] = useState(initialSimulation);
   const [signupCallback] = useState(()=>window.location.hash);
+  const [depositEntry] = useState(() => {
+    const value = new URLSearchParams(window.location.search).get("depot");
+    return !window.location.hash && ["particulier","pro"].includes(value) ? value : null;
+  });
+  const [listingRequested, setListingRequested] = useState(Boolean(depositEntry));
+  useEffect(() => {
+    if (!depositEntry) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("depot");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search);
+  }, [depositEntry]);
   useEffect(()=>{
     const hash=new URLSearchParams(signupCallback.slice(1));
     if(hash.get("type")!=="signup"||!hash.get("access_token")||!hash.get("refresh_token"))return;
@@ -3057,7 +3068,13 @@ function SokileApp() {
     fetch(`${SUPABASE_URL}/auth/v1/user`,{headers:{apikey:SUPABASE_KEY,Authorization:`Bearer ${access}`}}).then(async res=>{
       if(!res.ok)throw new Error();const confirmed=await res.json();
       const session=userSessionFromAuth({user:confirmed,access_token:access,refresh_token:refresh,expires_in:expires});
-      if(active&&session){setUser(session);if(cleanGift(session.gift_project)){window.history.replaceState({},"","/cadeau");setRoute({nom:"cadeau"});}}
+      if(active&&session){
+        setUser(session);
+        if(cleanGift(session.gift_project)){window.history.replaceState({},"","/cadeau");setRoute({nom:"cadeau"});}
+        else if(confirmed.user_metadata?.signup_intent==="listing"){
+          setShowLogin(false);setPartnerType(session.account_type==="pro"?"pro":"particulier");setShowPartner(true);
+        }
+      }
     }).catch(()=>{if(active)setShowLogin(true)});
     return()=>{active=false};
   },[]);
@@ -3077,13 +3094,13 @@ function SokileApp() {
   const [sortBy, setSortBy] = useState("recent");
   const [search, setSearch] = useState("");
   const [showAlert, setShowAlert] = useState(false);
-  const [showPartner, setShowPartner] = useState(false);
+  const [showPartner, setShowPartner] = useState(Boolean(depositEntry && user?.id && user?.token));
   const [showBulkImport,setShowBulkImport]=useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [giftSignup,setGiftSignup]=useState(null);
-  const [showLogin, setShowLogin] = useState(() => new URLSearchParams(window.location.search).get("inscription")==="pro" ? "signup" : Boolean(authCallbackState(window.location.hash)));
+  const [showLogin, setShowLogin] = useState(() => depositEntry ? (user?.id && user?.token ? false : "signup") : new URLSearchParams(window.location.search).get("inscription")==="pro" ? "signup" : Boolean(authCallbackState(window.location.hash)));
   const [stayPreset, setStayPreset] = useState(null);
-  const [partnerType, setPartnerType] = useState(null);
+  const [partnerType, setPartnerType] = useState(depositEntry && user?.id ? (user.account_type==="pro"?"pro":"particulier") : depositEntry);
   const [showServiceForm, setShowServiceForm] = useState(false);
   const [savedProps, setSavedProps] = useState(() => lireLocal(CLE_FAVORIS, []));
   const [animIn, setAnimIn] = useState(true);
@@ -3142,6 +3159,13 @@ function SokileApp() {
   const vu = !apercu ? user
     : apercu === "visiteur" ? null
     : {...user, email:`apercu-${apercu}@sokile.com`, account_type:apercu, agency:apercu==="pro"?(user?.agency||"Votre agence"):""};
+
+  function startListing(type, preset = null) {
+    setPartnerType(type);
+    setStayPreset(preset);
+    if (vu) setShowPartner(true);
+    else { setListingRequested(true); setShowLogin(true); }
+  }
 
   const programPublisher = canManagePrograms(vu, EMAIL_REDACTION);
 
@@ -3501,7 +3525,7 @@ button,input,select,textarea{font-size:inherit}
       <main style={{flex:"1 0 auto",width:"100%",boxSizing:"border-box",maxWidth:"1200px",margin:"0 auto",padding:"0 20px 8px",opacity:animIn?1:0,transition:"opacity 0.2s ease"}}>
 
         {route.nom==="sejours"&&<StayListings countries={COUNTRIES_ANNONCES} properties={ALL_PROPS} loading={propsLoading} error={propsError}
-          onPublish={(duration,country)=>{setStayPreset({duration,country});setPartnerType(vu?.account_type==="pro"?"pro":"particulier");vu?setShowPartner(true):setShowLogin(true);}}
+          onPublish={(duration,country)=>startListing(vu?.account_type==="pro"?"pro":"particulier",{duration,country})}
           renderCard={p=><PropertyCard key={p.id} p={p} onClick={ouvrirAnnonce} onSave={handleSave} saved={savedProps.some(s=>s.id===p.id)}/>}/>}
         {route.nom==="recherche"&&<SearchRequestPage user={apercu?null:user} rpc={alertRpc} onLogin={()=>setShowLogin(true)} onSaved={()=>setAlertsRefresh(x=>x+1)}/>}
         {route.nom==="cadeau"&&<GiftPage user={apercu?null:user} api={giftsApi} onSignup={answers=>{setGiftSignup(answers);setShowLogin("signup")}} onFindPro={country=>openAnnuaire("Notaire",country)}/>}
@@ -3573,7 +3597,7 @@ button,input,select,textarea{font-size:inherit}
             </div>
             </>}
 
-            <DemoListings onPublish={()=>{setPartnerType(vu?.account_type==="pro"?"pro":"particulier");vu?setShowPartner(true):setShowLogin(true);}}/>
+            <DemoListings onPublish={()=>startListing(vu?.account_type==="pro"?"pro":"particulier")}/>
 
             <ProgramHome api={programApi} onOpen={openProgram} onAll={openPrograms}/>
             <div className="sok-home-actions">
@@ -3585,8 +3609,8 @@ button,input,select,textarea{font-size:inherit}
                 <p style={{margin:"12px 0 0",fontFamily:F,fontSize:"14px",lineHeight:1.6,color:C.white}}>Besoin d’aide pour publier ?<br/><a href={SOKILE_WHATSAPP_URL} target="_blank" rel="noopener noreferrer" style={{display:"inline-block",padding:"8px 0",color:C.white,fontWeight:700,textUnderlineOffset:"3px"}}>Écrivez-nous sur WhatsApp</a></p>
               </div>
               <div style={{display:"flex",gap:"7px",flexShrink:0}}>
-                <button onClick={()=>{setPartnerType("particulier");vu?setShowPartner(true):setShowLogin(true);}} style={{background:C.terra,color:C.white,border:"none",borderRadius:"7px",padding:"9px 16px",fontWeight:700,fontSize:"14px",cursor:"pointer",fontFamily:F}}>Particulier</button>
-                <button onClick={()=>{setPartnerType("pro");vu?setShowPartner(true):setShowLogin(true);}} style={{background:"transparent",color:C.white,border:"1px solid rgba(255,255,255,0.25)",borderRadius:"7px",padding:"9px 16px",fontWeight:600,fontSize:"14px",cursor:"pointer",fontFamily:F}}>Professionnel</button>
+                <button onClick={()=>startListing("particulier")} style={{background:C.terra,color:C.white,border:"none",borderRadius:"7px",padding:"9px 16px",fontWeight:700,fontSize:"14px",cursor:"pointer",fontFamily:F}}>Particulier</button>
+                <button onClick={()=>startListing("pro")} style={{background:"transparent",color:C.white,border:"1px solid rgba(255,255,255,0.25)",borderRadius:"7px",padding:"9px 16px",fontWeight:600,fontSize:"14px",cursor:"pointer",fontFamily:F}}>Professionnel</button>
               </div>
             </div>
 
@@ -3888,7 +3912,7 @@ button,input,select,textarea{font-size:inherit}
               <div style={{fontSize:"13px",color:"rgba(255,255,255,0.5)",fontFamily:F,marginBottom:"16px"}}>Rejoignez notre communauté en Afrique de l'Ouest et Centrale</div>
               <div style={{display:"flex",flexDirection:"column",gap:"8px"}}>
                 {/* Déposer une annonce pro */}
-                <button onClick={()=>{setPartnerType("pro");vu?setShowPartner(true):setShowLogin(true);}} style={{background:C.terra,color:C.white,border:"none",borderRadius:"8px",padding:"12px 14px",textAlign:"left",cursor:"pointer",display:"flex",alignItems:"center",gap:"12px",fontFamily:F}}>
+                <button onClick={()=>startListing("pro")} style={{background:C.terra,color:C.white,border:"none",borderRadius:"8px",padding:"12px 14px",textAlign:"left",cursor:"pointer",display:"flex",alignItems:"center",gap:"12px",fontFamily:F}}>
                   <div style={{width:36,height:36,borderRadius:"8px",background:"rgba(255,255,255,0.15)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"21px",flexShrink:0}}>🏠</div>
                   <div>
                     <div style={{fontSize:"15px",fontWeight:700,color:C.white,fontFamily:F}}>Déposer une annonce</div>
@@ -4019,7 +4043,7 @@ button,input,select,textarea{font-size:inherit}
         {route.nom==="accueil"&&tab==="compte"&&<div style={{textAlign:"center",padding:"4px 0 24px"}}><a href="/about.html" style={{color:C.terra,fontSize:"14px",fontWeight:700,fontFamily:F,textDecoration:"none"}}>Qui sommes-nous ?</a></div>}
       </main>
 
-      <SiteFooter onNav={switchTab} onPub={()=>{setPartnerType(null);vu?setShowPartner(true):setShowLogin(true);}}/>
+      <SiteFooter onNav={switchTab} onPub={()=>startListing(null)}/>
 
       {apercu&&(
         <div style={{position:"fixed",left:0,right:0,bottom:"calc(70px + env(safe-area-inset-bottom))",zIndex:200,display:"flex",justifyContent:"center",padding:"0 14px",pointerEvents:"none"}}>
@@ -4044,13 +4068,13 @@ button,input,select,textarea{font-size:inherit}
 
       {/* MODALS */}
       <PropertyModal onBudget={openBudget} p={selectedProp} onClose={()=>setSelectedProp(null)} onSaveFromModal={handleSave} onVerify={p=>openAnnuaire("Vérification terrain",p.country)}/>
-      {showLogin&&<LoginModal initialAccountType={new URLSearchParams(window.location.search).get("inscription")==="pro"?"pro":"particulier"} initialAgency={new URLSearchParams(window.location.search).get("agence")||""} giftProject={giftSignup} initialMode={showLogin==="signup"?"signup":"login"} onClose={()=>{setShowLogin(false);setGiftSignup(null);setStayPreset(null);}} onLogin={u=>{
+      {showLogin&&<LoginModal listingSignup={listingRequested} initialAccountType={listingRequested && partnerType ? partnerType : new URLSearchParams(window.location.search).get("inscription")==="pro"?"pro":"particulier"} initialAgency={new URLSearchParams(window.location.search).get("agence")||""} giftProject={giftSignup} initialMode={showLogin==="signup"?"signup":"login"} onClose={()=>{setShowLogin(false);setGiftSignup(null);setStayPreset(null);setListingRequested(false);}} onLogin={u=>{
         setUser(u);setShowLogin(false);setGiftSignup(null);
-        if(stayPreset){setPartnerType(u.account_type==="pro"?"pro":"particulier");setShowPartner(true);}
+        if(listingRequested){setListingRequested(false);setPartnerType(u.account_type==="pro"?"pro":"particulier");setShowPartner(true);}
       }}/>}
       {showAlert&&<AlertModal onClose={()=>setShowAlert(false)} filters={{country:filterCountry,region:filterRegion,transaction:filterTransaction,nature:filterNature,natureLabel:filterNature!=="Tous"?(NATURES[filterNature]?.label||filterNature):"",search,priceMin:filterPriceMin,priceMax:filterPriceMax,surfaceMin:filterSurfaceMin,surfaceMax:filterSurfaceMax,rooms:filterRooms,equipements:filterEquipements,verified:false}} user={vu} rpc={alertRpc} onCreated={()=>setAlertsRefresh(v=>v+1)}/>}
       {showBulkImport&&programPublisher&&<BulkImport user={vu} schema={BULK_SCHEMA} api={{read:lire,write:ecrire,upload:envoyerPhotos,verification:proVerificationApi,link:linkImportApi(SUPABASE_URL,SUPABASE_KEY)}} onClose={()=>setShowBulkImport(false)} onSaved={()=>setMyPropsRefresh(x=>x+1)}/>}
-      {showPartner&&<PartnerModal onClose={()=>{setShowPartner(false);setStayPreset(null);}} user={vu} defaultType={partnerType} stayPreset={stayPreset} onSaved={()=>setMyPropsRefresh(x=>x+1)}/>}
+      {showPartner&&<PartnerModal onClose={()=>{setShowPartner(false);setStayPreset(null);setListingRequested(false);}} user={vu} defaultType={partnerType} stayPreset={stayPreset} onSaved={()=>setMyPropsRefresh(x=>x+1)}/>}
       {editingProp&&<PartnerModal onClose={()=>setEditingProp(null)} user={vu} existing={editingProp} onSaved={()=>setMyPropsRefresh(x=>x+1)}/>} 
       {(showServiceForm||editingService)&&vu&&<ServiceFormModal onClose={()=>{setShowServiceForm(false);setEditingService(null);}} user={vu} existing={editingService} onSaved={()=>setProRefresh(x=>x+1)}/>}
       {(showPub||editingPub)&&<PubFormModal onClose={()=>{setShowPub(false);setEditingPub(null);}} user={vu} existing={editingPub} onSaved={()=>setProRefresh(x=>x+1)}/>}
