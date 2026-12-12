@@ -1,0 +1,25 @@
+{
+  "complete": true,
+  "notice": "DONNÉES FICTIVES DE DÉMONSTRATION — À REMPLACER AVANT IMPORT",
+  "items": [
+    {
+      "external_id": "EXEMPLE-VILLA-001",
+      "source_url": "https://example.com/biens/EXEMPLE-VILLA-001",
+      "title": "Exemple fictif — maison à louer",
+      "description": "Exemple de description à remplacer par les caractéristiques réelles du bien de votre agence.",
+      "transaction": "location",
+      "nature": "maison",
+      "country": "Côte d'Ivoire",
+      "city": "Abidjan",
+      "neighborhood": "À préciser",
+      "price": 800000,
+      "currency": "XOF",
+      "price_period": "mois",
+      "surface": 150,
+      "rooms": 4,
+      "bathrooms": 2,
+      "status": "available",
+      "photos": []
+    }
+  ]
+}

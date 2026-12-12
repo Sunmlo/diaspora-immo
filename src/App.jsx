@@ -21,6 +21,7 @@ import {verificationApi} from './pro-verification-api.mjs';
 import {specialtyActivity} from './pro-regulations.mjs';
 import {linkImportApi} from "./link-import.mjs";
 import { BulkImport } from "./bulk-import.jsx";
+import { CatalogSync } from "./catalog-sync.jsx";
 import { CORE_COLUMNS } from "./bulk-import.mjs";
 import "./listing-details.css";
 import { Fragment, useState, useRef, useEffect } from "react";
@@ -3096,6 +3097,8 @@ function SokileApp() {
   const [showAlert, setShowAlert] = useState(false);
   const [showPartner, setShowPartner] = useState(Boolean(depositEntry && user?.id && user?.token));
   const [showBulkImport,setShowBulkImport]=useState(false);
+  const [showCatalogSync,setShowCatalogSync]=useState(false);
+  const [catalogRequested,setCatalogRequested]=useState(()=>new URLSearchParams(window.location.search).get("connexion")==="catalogue");
   const [showFilters, setShowFilters] = useState(false);
   const [giftSignup,setGiftSignup]=useState(null);
   const [showLogin, setShowLogin] = useState(() => depositEntry ? (user?.id && user?.token ? false : "signup") : new URLSearchParams(window.location.search).get("inscription")==="pro" ? "signup" : Boolean(authCallbackState(window.location.hash)));
@@ -3168,6 +3171,8 @@ function SokileApp() {
   }
 
   const programPublisher = canManagePrograms(vu, EMAIL_REDACTION);
+  const catalogPublisher = Boolean(!apercu&&(programPublisher||estAdmin(user)));
+  useEffect(()=>{if(catalogRequested&&catalogPublisher){setShowCatalogSync(true);setCatalogRequested(false);setTab("compte");}},[catalogRequested,catalogPublisher]);
 
   // Le bouton Retour du navigateur ramène à la liste
   useEffect(()=>{
@@ -3959,7 +3964,7 @@ button,input,select,textarea{font-size:inherit}
 
         {/* ── COMPTE ── */}
         {route.nom==="accueil"&&tab==="admin"&&estAdmin(user)&&!apercu&&(
-          <EspaceAdmin user={user} apercu={apercu} onApercu={v=>{setApercu(v); if(v) switchTab("accueil");}} programRefresh={programRefresh}/>
+          <><div className="sp"><div className="sp-actions"><button onClick={()=>setShowCatalogSync(true)}>Gérer les connexions de catalogues</button></div></div><EspaceAdmin user={user} apercu={apercu} onApercu={v=>{setApercu(v); if(v) switchTab("accueil");}} programRefresh={programRefresh}/></>
         )}
 
         {route.nom==="accueil"&&(tab==="compte"||(tab==="pro"&&programPublisher))&&(
@@ -3989,6 +3994,7 @@ button,input,select,textarea{font-size:inherit}
                 {programPublisher?<ProfessionalActions
                   onListing={()=>{setPartnerType("pro");setShowPartner(true);}}
                   onImport={()=>setShowBulkImport(true)}
+                  onCatalog={()=>setShowCatalogSync(true)}
                   onProgram={newProgram}
                   onDirectory={()=>setShowServiceForm(true)}
                   onAdvertising={()=>setShowPub(true)}
@@ -4074,6 +4080,7 @@ button,input,select,textarea{font-size:inherit}
       }}/>}
       {showAlert&&<AlertModal onClose={()=>setShowAlert(false)} filters={{country:filterCountry,region:filterRegion,transaction:filterTransaction,nature:filterNature,natureLabel:filterNature!=="Tous"?(NATURES[filterNature]?.label||filterNature):"",search,priceMin:filterPriceMin,priceMax:filterPriceMax,surfaceMin:filterSurfaceMin,surfaceMax:filterSurfaceMax,rooms:filterRooms,equipements:filterEquipements,verified:false}} user={vu} rpc={alertRpc} onCreated={()=>setAlertsRefresh(v=>v+1)}/>}
       {showBulkImport&&programPublisher&&<BulkImport user={vu} schema={BULK_SCHEMA} api={{read:lire,write:ecrire,upload:envoyerPhotos,verification:proVerificationApi,link:linkImportApi(SUPABASE_URL,SUPABASE_KEY)}} onClose={()=>setShowBulkImport(false)} onSaved={()=>setMyPropsRefresh(x=>x+1)}/>}
+      {showCatalogSync&&catalogPublisher&&<CatalogSync user={vu} apiKey={SUPABASE_KEY} countries={BULK_SCHEMA.countries} onClose={()=>{setShowCatalogSync(false);const url=new URL(window.location.href);url.searchParams.delete('connexion');window.history.replaceState(window.history.state,'',url.pathname+url.search);}} onSaved={()=>setMyPropsRefresh(x=>x+1)}/>}
       {showPartner&&<PartnerModal onClose={()=>{setShowPartner(false);setStayPreset(null);setListingRequested(false);clearDepositEntry();}} user={vu} defaultType={partnerType} stayPreset={stayPreset} onSaved={()=>setMyPropsRefresh(x=>x+1)}/>}
       {editingProp&&<PartnerModal onClose={()=>setEditingProp(null)} user={vu} existing={editingProp} onSaved={()=>setMyPropsRefresh(x=>x+1)}/>} 
       {(showServiceForm||editingService)&&vu&&<ServiceFormModal onClose={()=>{setShowServiceForm(false);setEditingService(null);}} user={vu} existing={editingService} onSaved={()=>setProRefresh(x=>x+1)}/>}

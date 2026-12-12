@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<catalog complete="true">
+  <!-- DONNÉES FICTIVES DE DÉMONSTRATION — À REMPLACER AVANT IMPORT -->
+  <property>
+    <external_id>EXEMPLE-VILLA-001</external_id>
+    <title>Exemple fictif — maison à louer</title>
+    <description>Exemple de description à remplacer par les caractéristiques réelles du bien de votre agence.</description>
+    <transaction>location</transaction>
+    <nature>maison</nature>
+    <country>Côte d'Ivoire</country>
+    <city>Abidjan</city>
+    <price>800000</price>
+    <currency>XOF</currency>
+    <price_period>mois</price_period>
+    <status>available</status>
+    <photos/>
+  </property>
+</catalog>
