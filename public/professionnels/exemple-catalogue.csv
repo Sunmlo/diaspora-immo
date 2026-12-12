@@ -1,0 +1,2 @@
+external_id;title;description;transaction;nature;country;city;price;currency;price_period;status;photos
+EXEMPLE-VILLA-001;Exemple fictif — maison à louer;Exemple de description à remplacer par les caractéristiques réelles du bien de votre agence.;location;maison;Côte d'Ivoire;Abidjan;800000;XOF;mois;available;

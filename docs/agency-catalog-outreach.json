@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "updated_on": "2026-12-12",
+  "language": "fr",
+  "brand": "Sokilé",
+  "status": "saved_in_two_draft_campaigns_not_activated",
+  "sent": false,
+  "campaign_mutations_performed": true,
+  "links": {
+    "catalog_connection": "https://www.sokile.com/professionnels/connexion-catalogue.html",
+    "website": "https://www.sokile.com"
+  },
+  "usage": {
+    "compatibility_check_required": true,
+    "connection_and_test_before_automatic_updates": true,
+    "new_listings_require_moderation": true,
+    "agency_remains_source_of_truth": true,
+    "contact_remains_direct_with_agency": true,
+    "publication_free_at_launch": true,
+    "universal_connector_claim": false,
+    "real_time_claim": false,
+    "guaranteed_audience_claim": false,
+    "optional_followups_enabled": false,
+    "existing_campaign_cadence_unchanged": true,
+    "native_campaign_update_separate": true,
+    "links_require_deployment_verification_before_use": true
+  },
+  "initial_email": {
+    "id": "initial",
+    "subject": "Vos annonces sur Sokilé, sans double saisie",
+    "body_text": "Bonjour,\n\nNous vous proposons de relier votre site internet ou votre logiciel immobilier à Sokilé pour diffuser vos biens sans ressaisir chaque annonce.\n\nNous vérifions la compatibilité, préparons un aperçu et testons la connexion avec vous. Après raccordement et validation, les nouvelles annonces, les prix et les disponibilités transmis par votre outil sont actualisés automatiquement. Les nouvelles annonces restent soumises à nos contrôles avant publication.\n\nVous gardez le contact direct avec les personnes intéressées. La publication est gratuite au lancement.\n\nQuel site ou logiciel utilisez-vous pour gérer vos annonces ? Répondez simplement avec son nom ou son lien.\n\nComprendre la connexion : https://www.sokile.com/professionnels/connexion-catalogue.html\n\nDécouvrir Sokilé : https://www.sokile.com\n\nL'équipe Sokilé\ncontact@sokile.com\n\nSi vous ne souhaitez plus être contactés, indiquez-le simplement en réponse.",
+    "role": "new_eligible_first_contacts"
+  },
+  "consent_reply": {
+    "id": "consent_reply",
+    "subject": "Préparer la connexion de votre catalogue à Sokilé",
+    "body_text": "Bonjour,\n\nMerci pour votre accord. Nous allons préparer le raccordement des annonces que vous souhaitez diffuser sur Sokilé.\n\nPour identifier la bonne connexion, pouvez-vous nous transmettre :\n\n1. Le lien de votre site et le nom de votre logiciel immobilier, si vous en utilisez un.\n2. Les biens ou les catégories de biens que vous souhaitez diffuser.\n3. Le contact de votre prestataire technique, s'il gère votre site ou les exports de votre catalogue.\n\nSi votre outil fournit déjà un flux d'annonces ou un export, indiquez-nous le format proposé. Nous organiserons séparément l'accès technique s'il est nécessaire.\n\nNous préparerons ensuite un premier aperçu. Après votre validation et le test du raccordement, les changements transmis par votre outil seront repris automatiquement sur Sokilé. Les nouvelles annonces resteront soumises aux contrôles avant publication.\n\nComprendre la connexion : https://www.sokile.com/professionnels/connexion-catalogue.html\n\nDécouvrir Sokilé : https://www.sokile.com\n\nL'équipe Sokilé\ncontact@sokile.com",
+    "role": "reply_to_existing_agreement"
+  },
+  "optional_followups": [
+    {
+      "id": "followup_1",
+      "subject": "Re: Vos annonces sur Sokilé, sans double saisie",
+      "body_text": "Bonjour,\n\nJe reviens vers vous au sujet de la diffusion de vos biens sur Sokilé.\n\nAprès raccordement et test, vous continuez à gérer votre catalogue dans votre outil habituel et la connexion reprend les changements transmis. Nous vérifions d'abord ce qui est possible avec votre site ou votre logiciel.\n\nPouvez-vous nous transmettre son nom ou son lien ?\n\nComprendre la connexion : https://www.sokile.com/professionnels/connexion-catalogue.html\n\nDécouvrir Sokilé : https://www.sokile.com\n\nL'équipe Sokilé — contact@sokile.com\n\nSi vous ne souhaitez plus être contactés, indiquez-le simplement en réponse.",
+      "enabled": false,
+      "scheduled_after_days": null
+    },
+    {
+      "id": "followup_2",
+      "subject": "Un premier aperçu de vos annonces sur Sokilé",
+      "body_text": "Bonjour,\n\nPour découvrir la présentation de vos biens sur Sokilé, nous pouvons commencer par un aperçu de trois annonces disponibles que vous choisissez.\n\nNous vérifions avec vous les informations à reprendre et la compatibilité de votre site ou de votre logiciel. Vous validez l'aperçu avant publication ; les mises à jour automatiques sont activées après raccordement et test.\n\nSouhaitez-vous nous envoyer votre site et les références de trois biens ?\n\nComprendre la connexion : https://www.sokile.com/professionnels/connexion-catalogue.html\n\nDécouvrir Sokilé : https://www.sokile.com\n\nL'équipe Sokilé — contact@sokile.com\n\nSi vous ne souhaitez plus être contactés, indiquez-le simplement en réponse.",
+      "enabled": false,
+      "scheduled_after_days": null
+    },
+    {
+      "id": "followup_3",
+      "subject": "Souhaitez-vous connecter votre catalogue à Sokilé ?",
+      "body_text": "Bonjour,\n\nSouhaitez-vous que nous vérifiions la possibilité de diffuser votre catalogue sur Sokilé avec des mises à jour automatiques ?\n\nIl nous suffit, pour commencer, du lien de votre site ou du nom de votre logiciel. La compatibilité et le fonctionnement sont confirmés avec vous avant activation.\n\nSi ce projet ne vous intéresse pas, dites-le-nous simplement : nous clôturerons cette proposition.\n\nComprendre la connexion : https://www.sokile.com/professionnels/connexion-catalogue.html\n\nDécouvrir Sokilé : https://www.sokile.com\n\nL'équipe Sokilé — contact@sokile.com",
+      "enabled": false,
+      "scheduled_after_days": null
+    }
+  ],
+  "campaign_changes": {
+    "action": "official_duplicate_then_rename_and_edit_new_draft",
+    "verified_on": "2026-12-12",
+    "verification_source": "Instantly live UI",
+    "new_drafts_created": 2,
+    "historical_campaigns_modified": false,
+    "launch_or_resume_used": false,
+    "quota_or_cadence_edited": false,
+    "new_followup_steps_added": 0,
+    "records": [
+      {
+        "country": "Côte d’Ivoire",
+        "source_campaign_id": "ff695f1b-81c8-4070-8ef0-18ae0775f5aa",
+        "id": "ca5d1ba7-ace3-424f-aff9-434f3d08ee53",
+        "name": "Sokilé — Connexion catalogue — Côte d’Ivoire",
+        "status": "Draft",
+        "editor_url": "https://app.instantly.ai/app/campaign/ca5d1ba7-ace3-424f-aff9-434f3d08ee53/editor",
+        "leads_observation": "Empty add-leads view; no recipient listed",
+        "total_sent": 0,
+        "sequence_started": 0,
+        "sequence_steps": 1,
+        "inherited_variants": [
+          "A",
+          "B"
+        ],
+        "saved_variants_match_initial_email": {
+          "A": true,
+          "B": true
+        },
+        "verified_after_navigation": true
+      },
+      {
+        "country": "Sénégal",
+        "source_campaign_id": "2d50d682-470e-4b4a-aefa-c6aac13c8424",
+        "id": "aa4c1331-99b0-4154-b02c-fa6aeeef08f5",
+        "name": "Sokilé — Connexion catalogue — Sénégal",
+        "status": "Draft",
+        "editor_url": "https://app.instantly.ai/app/campaign/aa4c1331-99b0-4154-b02c-fa6aeeef08f5/editor",
+        "leads_observation": "Empty add-leads view; no recipient listed",
+        "total_sent": 0,
+        "sequence_started": 0,
+        "sequence_steps": 1,
+        "inherited_variants": [
+          "A",
+          "B"
+        ],
+        "saved_variants_match_initial_email": {
+          "A": true,
+          "B": true
+        },
+        "verified_after_navigation": true
+      }
+    ]
+  }
+}
