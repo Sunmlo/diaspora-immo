@@ -13,6 +13,7 @@ export function TrustProviderDemo(){
   <TrustProvider user={active?{id:'demo'}:null} openAuth={()=>setActive(true)} logout={()=>setActive(false)}
     privacyUrl="https://www.sokile.com/confidentialites.html"
     loadProfile={async()=>row} saveProfile={async data=>{setRow(data);return data}}
+    savePhoto={async value=>{const next={...row,photo_jpeg:value};setRow(next);return next}}
     deleteProfile={async()=>setRow(null)}/>
  </>
 }
