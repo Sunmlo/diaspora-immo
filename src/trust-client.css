@@ -1,0 +1,38 @@
+.stp-page .stc-client button.stc-return,.stp-page .stc-client button.stc-close {
+  padding:0 2px;font-size:14px;min-height:44px;text-align:left;border-radius:6px
+}
+.stp-page .stc-client .stc-return {color:var(--accent)}
+.stp-page .stc-client :is(.stc-close,.stc-return):hover {text-decoration:underline}
+.stp-page .stc-client .stc-refresh {font-size:13px;min-height:44px;padding:8px 14px}
+.stp-page .stc-client h1 {margin-top:14px}
+.stp-page .stc-client :is(.stp-notice,.stp-error) {margin:10px 0}
+.stp-page .stc-client .stc-new {margin:18px 0 2px}
+.stp-page .stc-client .stp-control small,.stp-page .stc-client p + .stp-help {margin-top:7px}
+.stp-page .stc-client .stc-request {border-top:1px solid var(--line);padding-top:22px;margin-top:22px}
+.stp-page .stc-client .stc-request .stc-closed {background:#edf1ef;color:#43594e}
+.stp-page .stc-client h2 {font-size:21px;line-height:1.2;letter-spacing:-.025em;margin:12px 0 3px}
+.stp-page .stc-client .stc-place {color:var(--hint);font-size:15px}
+.stp-page .stc-client .stc-terms {display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.stp-page .stc-client .stc-terms span {
+  font-size:13px;font-weight:600;line-height:1.4;background:#f0f7f3;border-radius:12px;padding:5px 10px
+}
+.stp-page .stc-client .stc-copy {white-space:pre-wrap;line-height:1.55}
+.stp-page .stc-client .stc-review {background:#edf9f2;border-radius:16px;padding:18px;margin:18px 0}
+.stp-page .stc-client .stc-review h2 {margin-top:0}
+.stp-page .stc-client .stc-review .stc-terms span {background:white}
+.stp-page .stc-client .stc-candidates {margin:18px 0 6px}
+.stp-page .stc-client h3 {font-size:16px;margin:0 0 8px}
+.stp-page .stc-client .stc-person {
+  border:1px solid var(--line);margin:8px 0;border-radius:15px;font-size:15px;padding:0 14px
+}
+.stp-page .stc-client .stc-person[open] {background:#f6fcf9}
+.stp-page .stc-client .stc-person summary {padding:13px 0;color:var(--accent);cursor:pointer}
+.stp-page .stc-client .stc-person small {margin-top:4px}
+.stp-page .stc-client .stc-person summary:focus-visible {outline:3px solid var(--accent);outline-offset:3px}
+.stp-page .stc-client .stc-person dl {margin:0 0 6px}
+.stp-page .stc-client .stc-person dl div:last-child {border-bottom:none}
+@media(max-width:480px) {
+  .stp-page .stc-client .stc-new {width:100%}
+  .stp-page .stc-client .stp-actions button {flex-basis:100%}
+  .stp-page .stc-client .stc-review {padding:14px}
+}

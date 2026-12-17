@@ -1,6 +1,8 @@
-import React,{useEffect,useRef,useState} from 'react'
+import React,{useCallback,useEffect,useRef,useState} from 'react'
 import {TrustProvider} from './TrustProvider.jsx'
 import {providerApi} from './trust-provider-api.mjs'
+
+import {disablePhone} from './trust-phone.mjs'
 
 // Trust uses the database clock. A device in another time zone cannot open the form early.
 function useRegistration(url,publicKey){
@@ -59,8 +61,26 @@ export function TrustProviderRoute({user,openAuth,logout,url,publicKey}){
  const session=useRef(user)
  session.current=user
  const connection=useRef(null)
+ const [clientOpen,setClientOpen]=useState(null)
+ const wantsClient=new URLSearchParams(location.search).get('demande')==='1'
+ const rpc=useCallback((name,body)=>connection.current.rpc(name,body),[])
+ const exit=async()=>{
+  try{
+   await Promise.race([disablePhone(addr=>rpc('phone',{op:'disable',addr})),new Promise(r=>setTimeout(r,3500))])
+  }catch{/* Sign-out must remain available offline. */}
+  finally{logout()}
+ }
  useEffect(()=>{
-  document.title='Mon profil prestataire · Sokilé Trust'
+  const controller=new AbortController()
+  const timeout=setTimeout(()=>{controller.abort();setClientOpen(false)},9000)
+  fetch(url+'/rest/v1/rpc/trust_client_available',{method:'POST',headers:{apikey:publicKey,Authorization:'Bearer '+publicKey,'Content-Type':'application/json'},
+   body:'{}',signal:controller.signal,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'})
+   .then(r=>r.ok?r.json():false).then(enabled=>{if(!controller.signal.aborted)setClientOpen(enabled===true)})
+   .catch(()=>{if(!controller.signal.aborted)setClientOpen(false)}).finally(()=>clearTimeout(timeout))
+  return ()=>{clearTimeout(timeout);controller.abort()}
+ },[url,publicKey])
+ useEffect(()=>{
+  document.title=new URLSearchParams(location.search).get('demande')==='1'?'Mes demandes · Sokilé Trust':'Mon profil prestataire · Sokilé Trust'
   const controller=new AbortController()
   connection.current=providerApi({url,key:publicKey,session:()=>session.current,signal:controller.signal})
   return ()=>{controller.abort();connection.current=null}
@@ -89,8 +109,19 @@ export function TrustProviderRoute({user,openAuth,logout,url,publicKey}){
    </main>
    <footer className="stp-footer"><a href="/confidentialites.html">Confidentialité</a><a href="/">Sokilé Immobilier</a></footer>
   </div>
+ if(wantsClient&&clientOpen!==true)return <div className="stp-page"><main className="stp-stage">
+  <section className="stp-card stp-editor">
+   <h1>Demandes de service</h1>
+   <p role="status">{clientOpen===null?'Chargement…':'Le dépôt des demandes est indisponible pour le moment.'}</p>
+   <a style={{display:'inline-block'}} href="/trust/prestataire">Espace prestataire</a>
+  </section>
+ </main></div>
  return <TrustProvider key={user?.id||'guest'} user={user} openAuth={openAuth}
-   logout={logout} privacyUrl="/confidentialites.html"
+   rpc={rpc} clientOpen={clientOpen} logout={exit} privacyUrl="/confidentialites.html"
    loadProfile={()=>connection.current.loadProfile()} saveProfile={data=>connection.current.saveProfile(data)}
-   savePhoto={value=>connection.current.savePhoto(value)} deleteProfile={()=>connection.current.deleteProfile()}/>
+   savePhoto={value=>connection.current.savePhoto(value)} deleteProfile={async()=>{
+    const result=await connection.current.deleteProfile()
+    disablePhone(async()=>true).catch(()=>{})
+    return result
+   }}/>
 }

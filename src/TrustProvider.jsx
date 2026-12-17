@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react'
 import { localUnit, estimate, formatMoney } from './trust-money.mjs'
 import {Avatar,PhotoPicker} from './TrustAvatar.jsx'
 import './trust-provider.css'
+import {TrustOpportunities} from './TrustOpportunities.jsx'
+import {TrustClient} from './TrustClient.jsx'
 
 const countries = ['Bénin', 'Burkina Faso', "Côte d'Ivoire", 'Mali', 'Niger', 'Sénégal', 'Togo', 'Cameroun', 'Centrafrique', 'Congo', 'Gabon', 'Tchad']
 const sectors = ['Agriculture', 'Commerce et boutiques', 'Construction et travaux', 'Immobilier', 'Élevage', 'Restauration', 'Hôtellerie et tourisme', 'Transport et location', 'Import-export et logistique', 'Industrie et production', 'Entreprises et bureaux', 'Démarches administratives', 'Vérification et investissement', 'Achats et approvisionnement', 'Études de marché', 'Représentation locale', 'Autres missions']
@@ -118,14 +120,15 @@ function Summary({form,editPhoto}){
 function ProfilePrivacy({privacyUrl}){
   return <details className="stp-privacy">
     <summary>Qui peut voir mon profil ?</summary>
-    <p>Les champs demandés servent à créer votre fiche de prestataire sur votre compte Sokilé. Les clients et les autres prestataires ne peuvent pas la consulter. Elle ne paraît pas dans l’annuaire.</p>
+    <p>Les champs demandés servent à créer votre fiche de prestataire sur votre compte Sokilé. Elle ne paraît pas dans l’annuaire. Seule votre candidature volontaire transmet vos informations professionnelles au client concerné.</p>
     <p>La photo ou le logo est facultatif. Seule la version recadrée et compressée est enregistrée avec le profil. Pour une entreprise, le nom et la fonction de la personne qui la représente restent privés.</p>
     <p>Vous pouvez modifier ou supprimer cette fiche à tout moment. Elle est liée à votre compte et sera aussi supprimée si ce compte est supprimé.</p>
+    <p>Si vous activez les notifications, Sokilé enregistre l’abonnement de cet appareil pour les demandes correspondant à votre activité et à votre ville. Vous pouvez les désactiver dans votre profil.</p>
     <p>Pour vos droits et les conditions de traitement, consultez la <a href={privacyUrl} target="_blank" rel="noopener noreferrer">politique de confidentialité</a> ou écrivez à <a href="mailto:contact@sokile.com">contact@sokile.com</a>.</p>
   </details>
 }
 
-function Editor({loadProfile,saveProfile,savePhoto,deleteProfile,privacyUrl}) {
+function Editor({rpc,loadProfile,saveProfile,savePhoto,deleteProfile,privacyUrl}) {
   const [profile,setProfile]=useState(null)
   const [form,setForm]=useState(()=>initial(null))
   const [mode,setMode]=useState('loading')
@@ -274,6 +277,7 @@ function Editor({loadProfile,saveProfile,savePhoto,deleteProfile,privacyUrl}) {
       <button type="button" className="stp-primary" onClick={restart}>Créer un nouveau profil</button>
     </>}
     {mode==='view'&&<>
+      {rpc&&<TrustOpportunities rpc={rpc} profile={profile}/>}
       <Summary form={form} editPhoto={()=>{setForm(initial(profile));goto('photo')}}/>
       <div className="stp-actions">
         <button className="stp-primary" type="button" onClick={restart}>Modifier mon profil</button>
@@ -345,26 +349,33 @@ function Editor({loadProfile,saveProfile,savePhoto,deleteProfile,privacyUrl}) {
   </section>
 }
 
-export function TrustProvider({user,openAuth,loadProfile,saveProfile,savePhoto,deleteProfile,logout,privacyUrl}){
+export function TrustProvider({rpc,clientOpen=false,user,openAuth,loadProfile,saveProfile,savePhoto,deleteProfile,logout,privacyUrl}){
+  const clientMode=clientOpen&&new URLSearchParams(location.search).get('demande')==='1'
+  const client=(op,payload={})=>rpc('client',{op,payload})
   return <div className="stp-page">
     <header className="stp-bar">
       <div className="stp-logo">Sokilé <span>Trust</span></div>
       {user?<button className="stp-secondary" type="button" onClick={logout}>Se déconnecter</button>:
         <a href="/">Immobilier</a>}
     </header>
+    {clientOpen&&<nav aria-label="Espaces Sokilé Trust" className="sto-client-nav">
+      <a aria-current={!clientMode?'page':undefined} href="/trust/prestataire">Prestataire</a>
+      <a aria-current={clientMode?'page':undefined} href="/trust/prestataire?demande=1">Demander un service</a>
+    </nav>}
     <main className="stp-stage">
-      {user?<Editor key={user.id||user.email} {...{loadProfile,saveProfile,savePhoto,deleteProfile,privacyUrl}}/>:
+      {user&&clientMode?<TrustClient client={client} back={()=>location.assign('/trust/prestataire')} {...{countries,sectors}}/>:
+       user?<Editor key={user.id||user.email} {...{rpc,loadProfile,saveProfile,savePhoto,deleteProfile,privacyUrl}}/>:
       <section className="stp-card stp-intro">
         <div className="stp-image" aria-hidden="true"/>
         <div className="stp-welcome">
-          <span className="stp-private"><Lock/> Profil privé</span>
-          <h1>Proposez vos services</h1>
-          <p>Indépendant ou entreprise, créez un profil privé pour présenter vos services, vos tarifs et votre zone d’intervention.</p>
+          <span className="stp-private"><Lock/> {clientMode?'Espace client':'Profil privé'}</span>
+          <h1>{clientMode?'Demandez un service':'Proposez vos services'}</h1>
+          <p>{clientMode?'Présentez votre besoin et recevez les candidatures de prestataires dans la ville de votre choix.':'Indépendant ou entreprise, créez un profil privé pour présenter vos services, vos tarifs et votre zone d’intervention.'}</p>
           <div className="stp-options">
             <button type="button" className="stp-primary" onClick={()=>openAuth('signup')}>Créer un compte gratuit</button>
             <button type="button" className="stp-secondary" onClick={()=>openAuth('login')}>Se connecter</button>
           </div>
-          <small>Inscription gratuite, sans garantie de mission.</small>
+          <small>{clientMode?'Aucun paiement ni réservation à cette étape.':'Inscription gratuite, sans garantie de mission.'}</small>
         </div>
       </section>}
     </main>
