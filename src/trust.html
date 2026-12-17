@@ -123,9 +123,46 @@
 #trust .stream + .btn{margin-top:0}
 #trust dialog .stream ~ label{margin:12px 0 2px}
 #trust dialog .tile{white-space:pre-wrap}
+#trust #alerts{position:relative;display:grid;place-items:center;height:40px;width:40px;flex-shrink:0;border-radius:50%;background:#eef6f2}
+#trust #alerts span{position:absolute;top:-3px;right:-3px;background:#006445;color:#fff;min-width:18px;border-radius:12px;padding:1px 5px;font-size:11px}
+#trust .current-mission{background:linear-gradient(115deg,#103c32,#155c49);color:white;border-radius:18px;padding:20px}
+#trust .current-mission small{color:#8df0bf;font-size:11px;font-weight:700;letter-spacing:1.6px}
+#trust .current-mission h3{margin:8px 0 2px;font-size:22px;letter-spacing:-.6px;line-height:1.2}
+#trust .current-mission .btn{width:100%;margin-top:16px}
+#trust .hub-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}
+#trust .hub-item{border-radius:11px;background:#e6faef;color:#006047;font-size:14px;padding:4px}
+#trust .hub-group{margin:20px 0 4px;color:#527168;font-size:13px;font-weight:600;letter-spacing:.03em}
+#trust .hub-link{display:flex;align-items:center;border-bottom:1px solid #dfebe5;position:relative}
+#trust .hub-link b{position:absolute;right:5px;pointer-events:none;color:#00845b;font-size:23px}
+#trust .hub-button{text-align:left;padding:12px 22px 12px 0;width:100%}
+#trust .staff-tools{margin:18px 0;border-radius:11px;background:#f4f7f6;padding:14px}
+#trust .staff-tools summary{cursor:pointer;font-weight:600}
+#trust .alert-row{margin:8px 0;border-radius:13px;background:#f7f9f8;padding:12px;position:relative}
+#trust .alert-row.unread{background:#e5faed}
+#trust .unread:before{content:'';position:absolute;top:15px;right:12px;width:9px;height:9px;border-radius:50%;background:#038358}
+#trust .alert-row small{display:block;margin-right:15px}
+#trust .alert-link{text-align:left;width:100%}
+#trust .inbox{overflow-wrap:anywhere}
+#trust .inbox .alert-row{cursor:pointer}
+#trust .alert-link:after{content:'';position:absolute;inset:0}
+#trust dialog{overflow-wrap:anywhere;overscroll-behavior:contain}
+#trust dialog input[type=date]{min-width:0;max-width:100%}
+#trust .thread-tools button{border:1px solid #a4d5ba;background:#f2fcf6;color:#10553d}
+#trust .thread-tools .hub-item{font-size:13px}
+#trust .thread-tools .hub-item:only-child{grid-column:1/-1}
+#trust .thread-tools .hub-item:nth-last-child(2):first-child{grid-column:span 2}
+#trust .hold{border-radius:10px;padding:10px;background:#fff2db;color:#633f00;font-size:14px}
+@media(max-width:640px){
+ #trust header.row{gap:7px}
+ #trust #work{font-size:12px;line-height:1.15;max-width:78px;text-align:right}
+ #trust #mine,#trust #alerts{width:36px;height:36px;padding:7px}
+ #trust .hub-item{font-size:13px}
+ #trust dialog{padding-bottom:max(20px,env(safe-area-inset-bottom))}
+}
+@media(max-width:360px){#trust .hub-item,#trust .thread-tools .hub-item{font-size:12px}#trust .brand{font-size:20px}#trust .current-mission{padding:14px}}
 </style>
 <div id="trust">
-<header class="wrap row"><a class="brand" href="/trust">Sokilé <span>Trust</span></a><button id="work">Proposer mes services</button><button id="mine" aria-label="Mon espace"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21q0-7 8-7t8 7"/></svg><span>Mon espace</span></button></header>
+<header class="wrap row"><a class="brand" href="/trust">Sokilé <span>Trust</span></a><button id="work">Proposer mes services</button><button id="alerts" aria-label="Notifications"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 10a7 7 0 0 1 14 0c0 3 1 5 2 7H3c1-2 2-4 2-7M10 21h4"/></svg><span hidden></span></button><button id="mine" aria-label="Mon espace"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21q0-7 8-7t8 7"/></svg><span>Mon espace</span></button></header>
 <div class="hero"><div class="zone"><h1>De quel service avez-vous besoin ?</h1>
 <form role="search" class="search"><input aria-label="Rechercher un service" id="query" type="search" placeholder="Suivi de chantier, récolte…" maxlength="90"><button id="go" aria-label="Rechercher"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg></button></form></div></div>
 <div class="wrap deck"><div id="sectors"></div></div>

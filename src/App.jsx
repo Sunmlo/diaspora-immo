@@ -1,3 +1,4 @@
+import { TrustPilot } from './TrustPilot.jsx';
 import {AssistedAgenciesAdmin,AgencyPage} from './assisted-agencies.jsx';
 import {ProfessionalReviewPage} from './pro-review.jsx';
 import { StayListings } from './stays.jsx';
@@ -58,8 +59,16 @@ const C = {
 const F = "'DM Sans', sans-serif";
 const FT = "'Fraunces', serif";
 
-const SUPABASE_URL = "https://nhyejaubfxjmmuvetayw.supabase.co";
-const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5oeWVqYXViZnhqbW11dmV0YXl3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA4NDIzODgsImV4cCI6MjA5NjQxODM4OH0.yIaB8nBbnBVufudtt-FsmoWPlSqOU2uYzLLQjtiTdR4";
+const MAIN_SUPABASE_URL = "https://nhyejaubfxjmmuvetayw.supabase.co";
+const MAIN_SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5oeWVqYXViZnhqbW11dmV0YXl3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA4NDIzODgsImV4cCI6MjA5NjQxODM4OH0.yIaB8nBbnBVufudtt-FsmoWPlSqOU2uYzLLQjtiTdR4";
+// The normal site and previews run Trust in memory. An isolated test build
+// uses a separate project for both authentication and the data API.
+const TRUST_TEST = import.meta.env.MODE === 'trust-test';
+const SUPABASE_URL = TRUST_TEST ? import.meta.env.VITE_TRUST_TEST_URL : MAIN_SUPABASE_URL;
+const SUPABASE_KEY = TRUST_TEST ? import.meta.env.VITE_TRUST_TEST_ANON_KEY : MAIN_SUPABASE_KEY;
+if (TRUST_TEST && (!SUPABASE_URL || !SUPABASE_KEY || new URL(SUPABASE_URL).origin === MAIN_SUPABASE_URL || SUPABASE_KEY === MAIN_SUPABASE_KEY)) {
+  throw new Error("Un projet de test distinct est nécessaire.");
+}
 const videoApi=listingVideoApi(SUPABASE_URL,SUPABASE_KEY);
 const giftsApi=giftApi(SUPABASE_URL,SUPABASE_KEY);
 
@@ -3300,7 +3309,7 @@ function SokileApp() {
   const inputBase = {border:`1px solid ${C.sand}`,borderRadius:"9px",padding:"11px 13px",fontSize:"15px",outline:"none",color:C.dark,fontFamily:F};
   const chipBase = (active) => ({background:active?C.forest:C.white,color:active?C.white:C.dark,border:`1px solid ${active?C.forest:C.sand}`,borderRadius:"22px",padding:"9px 16px",fontSize:"14px",fontWeight:active?700:500,cursor:"pointer",fontFamily:F,transition:"all 0.15s"});
 
-  if (['/trust','/trust/'].includes(location.pathname)) return <TrustPilot user={apercu?null:user} onLogin={setUser}/>;
+  if (['/trust','/trust/'].includes(location.pathname)) return <TrustPilot user={apercu?null:user} onLogin={setUser} LoginModal={LoginModal} countries={COUNTRIES_ANNONCES} url={SUPABASE_URL} publicKey={SUPABASE_KEY} connected={TRUST_TEST&&!apercu}/>;
 
   return (
     <div style={{minHeight:"100vh",background:C.cream,fontFamily:F,overflowX:"hidden",display:"flex",flexDirection:"column"}}>
@@ -4091,47 +4100,4 @@ button,input,select,textarea{font-size:inherit}
       {programEditor&&programPublisher&&<ProgramEditor api={programApi} user={vu} existing={programEditor} onClose={()=>setProgramEditor(null)} onSaved={()=>setProgramRefresh(x=>x+1)}/>}
     </div>
   );
-}
-
-function TrustPilot({user,onLogin}){
-  const host=useRef(null), session=useRef(user)
-  session.current=user
-  const [login,setLogin]=useState(false)
-  const [failed,setFailed]=useState(false)
-  useEffect(()=>{
-    document.title="Sokilé Trust — Vos projets en Afrique"
-    let live=true
-    Promise.all([import('./trust.mjs'),import('./trust.html?raw')]).then(([{mount},markup])=>{
-      if(!live)return
-      const root=host.current
-      root.innerHTML=markup.default
-      mount(root,COUNTRIES_ANNONCES.map(c=>c.name),async (data,rpc=false)=>{
-        const token=rpc==='gallery'?SUPABASE_KEY:session.current?.token
-        const signin=()=>{
-          root.querySelector('dialog').close()
-          setLogin(true)
-          throw new Error("Connectez-vous puis réessayez.")
-        }
-        if(!token)signin()
-        const endpoint=rpc==='gallery'?'rpc/trust_gallery':rpc==='access'?'rpc/trust_photo_access':rpc?'rpc/trust_matches':'trust_requests'+(data?'':'?select=id,kind,sector,country,city,frequency,details,price,profile,accepting&order=created_at.desc')
-        const res=await fetch(SUPABASE_URL+'/rest/v1/'+endpoint,{
-          cache:'no-store',
-          method:data?'POST':'GET',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+token,'Content-Type':'application/json'},
-          body:data?JSON.stringify(data):undefined
-        })
-        if(res.status===401)signin()
-        if(!res.ok)throw new Error("Service indisponible. Vérifiez Mon espace avant de réessayer.")
-        return data&&!rpc?null:res.json()
-      })
-    }).catch(()=>{if(live)setFailed(true)})
-    return ()=>{live=false}
-  },[])
-  function restore(){
-    setLogin(false)
-    host.current?.querySelector('dialog')?.showModal()
-    const status=host.current?.querySelector('.status')
-    if(status)status.textContent='Réessayez le dépôt ou rouvrez Mon espace après connexion.'
-  }
-  return <><style>{'body{margin:0}'}</style><div ref={host}/>{failed&&<a href="/">Chargement impossible. Retour à Sokilé</a>}
-    {login&&<LoginModal onLogin={u=>{onLogin(u);restore()}} onClose={restore}/>}</>
 }

@@ -1,0 +1,41 @@
+const functions={
+ gallery:'trust_gallery',access:'trust_photo_access',true:'trust_matches',calendar:'trust_calendar',
+ checks:'trust_checks',disputes:'trust_disputes',payments:'trust_payments',alerts:'trust_alerts',counter:'trust_alerts'
+}
+export function trustApi({url,key,session,signin,signal}){
+ return async function api(data,rpc=false){
+  const current=session()
+  const token=rpc==='gallery'?key:current?.token
+  // Background refresh must neither interrupt visitors nor trigger the login dialog.
+  if(rpc==='counter'&&!token)return {total:0,staff:false}
+  const requireLogin=()=>{
+   signin()
+   throw Error('Connexion requise.')
+  }
+  if(!token)requireLogin()
+  if(rpc&&!Object.hasOwn(functions,rpc))throw Error('Action indisponible.')
+  const endpoint=rpc?'rpc/'+functions[rpc]:'trust_requests'+(data?'':'?select=id,kind,sector,country,city,frequency,details,price,profile,accepting&order=created_at.desc')
+  let res
+  try{
+   res=await fetch(url+'/rest/v1/'+endpoint,{
+    signal,cache:'no-store',method:data?'POST':'GET',
+    headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},
+    body:data?JSON.stringify(data):undefined
+   })
+  }catch{throw Error('Connexion interrompue. Vérifiez le dossier avant de réessayer.')}
+  function checkSession(){
+   if(signal.aborted||current?.id!==session()?.id)throw Error('Session modifiée. Rouvrez votre espace.')
+  }
+  checkSession()
+  if(res.status===401&&rpc!=='gallery'&&rpc!=='counter')requireLogin()
+  if(!res.ok){
+   if(res.status===409)throw Error('Cette opération existe déjà. Actualisez le dossier.')
+   if(res.status===403)throw Error('Vous ne pouvez pas accéder à ce dossier.')
+   throw Error('Opération indisponible. Actualisez votre espace et vérifiez le dossier.')
+  }
+  if(data&&!rpc)return null
+  const result=await res.json()
+  checkSession()
+  return result
+ }
+}

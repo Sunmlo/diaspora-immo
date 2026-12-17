@@ -1,3 +1,8 @@
+import {calendar} from './trust-calendar.mjs'
+import {payments} from './trust-payments.mjs'
+import {checks} from './trust-checks.mjs'
+import {disputes} from './trust-disputes.mjs'
+import {inbox} from './trust-inbox.mjs'
 const sectors = [
  ['Agriculture','Suivre une récolte et documenter l’état des cultures.'],
  ['Commerce et boutiques','Compter les produits reçus et comparer le bon de livraison.'],
@@ -243,7 +248,7 @@ export function mount(root, countries, api) {
    try{await fn()}catch(err){status.textContent=err.message}finally{b.disabled=false}
   }
  }
- const profileLines=p=>p?[p.alias+' · '+p.training,p.languages+' · '+p.mobility,p.tools]:[]
+ const profileLines=p=>p?[[p.alias,p.training].filter(Boolean).join(' · '),[p.languages,p.mobility].filter(Boolean).join(' · '),p.tools].filter(Boolean):[]
  const examples=[
   ['Awa D.','Technicienne agricole','Français, wolof','25 km · transport inclus','Tableur, rapport photo','Disponible le samedi. Je contrôle les lignes de goutte-à-goutte et relève les anomalies.','25 000 XOF'],
   ['Moussa S.','Ingénieur agronome','Français, anglais','40 km · frais à convenir','GPS, photos, visioconférence','Suivi de cultures maraîchères. Disponible sous 48 h avec compte rendu écrit.','30 000 XOF']
@@ -448,6 +453,10 @@ export function mount(root, countries, api) {
   const refresh=()=>thread(r,a,pro)
   const run=epoch
   const {phase,events}=await send('thread')
+  const assigned=['assigned','delivered','done'].includes(phase)
+  const support=disputes({...ctx,back:refresh})
+  const blocked=phase==='delivered'&&!pro&&mode==='message'&&await support.isOpen(r,a)
+  a.phase=phase
   if(run!==epoch)return
   const last=events.filter(e=>e.type==='report').at(-1)
   if((mode==='report'&&phase!=='assigned')||(mode==='revision'&&phase!=='delivered'))mode='message'
@@ -460,6 +469,16 @@ export function mount(root, countries, api) {
   else if(mode==='message')action(controls,'Actualiser',()=>thread(r,a,pro,mode,body.querySelector('textarea')?.value),'back')
   add(body,'b',r.sector+' · '+(pro&&!demo?a.city:r.city))
   add(body,'p',(!pro?a.profile.alias+' · ':'')+({pending:'Candidature',assigned:'En cours',delivered:'À valider',done:'Terminée'}[phase]||'Candidature'),'hint')
+  if(assigned&&mode==='message'){
+   const tools=add(body,'div','','hub-tools thread-tools')
+   const agenda=calendar({...ctx,back:refresh})
+   if(phase!=='done'){
+    if(pro)action(tools,'Disponibilités',()=>agenda.manage(demo?{...a,country:r.country,sector:r.sector}:r),'hub-item')
+    else action(tools,'Agenda',()=>agenda.book(r,a),'hub-item')
+   }
+   action(tools,'Règlement',()=>funds.manage(r,a,pro),'hub-item')
+   action(tools,'Litiges',()=>support.manage(r,a,pro),'hub-item')
+  }
   const stream=add(body,'section','','stream')
   stream.setAttribute('aria-label','Historique de la mission')
   if(!events.length)add(stream,'p','Aucun message pour le moment.','hint')
@@ -485,7 +504,8 @@ export function mount(root, countries, api) {
   if(mode==='message'&&phase==='assigned'&&pro)action(body,'Rédiger le compte rendu',()=>thread(r,a,pro,'report'))
   if(mode==='message'&&phase==='delivered'&&!pro&&last){
    const buttons=add(body,'div','','decide')
-   action(buttons,'Valider la prestation',()=>{
+   if(blocked)add(buttons,'p','Validation en attente de médiation.','hold')
+   else action(buttons,'Valider la prestation',()=>{
     open('Valider la prestation ?')
     add(body,'p',last.body,'tile')
     add(body,'p','La mission sera terminée et vous pourrez noter le prestataire. Aucun paiement dans le pilote.','hint')
@@ -534,12 +554,14 @@ export function mount(root, countries, api) {
    const text=input.value.trim()
    if(!text||mode==='report'&&text.length<20){status.textContent=mode==='report'?'20 caractères minimum.':'Écrivez votre message.';return}
    await send(mode,{body:text,id:last?.id,photos})
+   if(!api)notices.simulate(mode,()=>thread(r,a,demo?!pro:pro),r.sector,r.city)
    if(epoch===view)await refresh()
   })
  }
  function progress(el,r,a,pro){
   const back=()=>panel(r)
   if(!pro){
+   void checksUI.badge(el,a.id)
    action(el,'Portfolio',()=>gallery(a.id,back),'back')
    const count=a.rating?.count||0
    add(el,'b',count?'★ '+a.rating.avg.toLocaleString('fr-FR')+'/5 · '+count+' avis':'Aucun avis','rating')
@@ -593,11 +615,11 @@ export function mount(root, countries, api) {
    const el=add(body,'article','','tile candidate')
    add(el,'small',{assigned:'En cours',delivered:'À valider',done:'Terminée'}[a.phase]||(a.shortlisted?'Présélectionné':pro?(a.applied?'Candidature envoyée':'Mission ouverte'):'Profil déclaratif'))
    add(el,'h3',pro?a.city:a.profile?.alias||'Prestataire')
-   add(el,'b',a.price+' / intervention')
+   add(el,'b',a.price?a.price+' / intervention':'Tarif à préciser')
    if(!pro)add(el,'p',a.city+' · '+a.frequency)
    else add(el,'p',a.frequency+(a.accepting?'':' · Candidatures fermées'))
    for(const line of profileLines(a.profile).slice(1))add(el,'p',line)
-   if(a.profile)add(el,'p',a.profile.training)
+   if(a.profile?.training)add(el,'p',a.profile.training)
    add(el,'p',a.details)
    if(progress(el,r,a,pro))continue
    const op=pro?(a.applied?'withdraw':'apply'):(a.shortlisted?'unstar':'star')
@@ -612,29 +634,98 @@ export function mount(root, countries, api) {
    })
   }
  }
+ const ctx={root,body,open,add,action,status,api,back:mine,estimate,
+  appointment(job,svc,client,text){
+   if(api)return
+   const mission=job===pilot.id?pilot:demoMission
+   const candidate=synthetic.get(job)?.find(row=>row.id===svc)
+   if(!candidate)return
+   match(mission,'message',svc,{body:text,client})
+   notices.simulate('message',()=>thread(mission,candidate,client),mission.sector,mission.city)
+  }
+ }
+ const checksUI=checks(ctx)
+ const mediator=disputes(ctx)
+ const funds=payments({...ctx,back:(r,a,pro)=>thread(r,a,pro),isOpen:mediator.isOpen})
+ const planner=calendar(ctx)
+ const exampleProfile={...demoService,...pilotCandidate,kind:'service',country:'Sénégal',sector:'Agriculture'}
+ const notices=inbox({...ctx,visit:async event=>{
+  const run=epoch
+  const rows=await api()
+  const r=rows.find(x=>x.id===event.item)
+  if(run!==epoch)return
+  if(!r)throw Error('Cette demande n’est plus disponible.')
+  if(event.category==='check')return checksUI.manage(r)
+  if(['application','shortlist','assigned','review'].includes(event.category))return panel(r)
+  const list=await match(r,'list')
+  const a=list.find(x=>x.id===event.other)
+  if(run!==epoch)return
+  if(!a||r.kind==='service'&&!a.applied)return panel(r)
+  const pro=r.kind==='service'
+  if(event.category==='dispute')return disputes({...ctx,back:()=>thread(r,a,pro)}).manage(r,a,pro)
+  return thread(r,a,pro)
+ }})
+ if(!api){
+  notices.simulate('application',()=>panel(demoMission))
+  notices.simulate('message',()=>thread(pilot,pilotCandidate,false))
+ }
+ function dashboard(staff,total){
+  if(!api){
+   $('.tag').textContent='Démo privée · Sans paiement'
+   const tile=add(body,'div','','current-mission')
+   add(tile,'small','AGRICULTURE   /   SÉNÉGAL')
+   add(tile,'h3','Suivi d’irrigation à Mbour')
+   add(tile,'p','Awa D. · '+({assigned:'En cours',delivered:'À valider',done:'Terminée'}[pilotCandidate.phase]))
+   action(tile,'Suivre une mission',()=>thread(pilot,pilotCandidate,true))
+   const tools=add(body,'div','','hub-tools')
+   action(tools,'Agenda',()=>calendar({...ctx,back:mine}).book(pilot,pilotCandidate),'hub-item')
+   action(tools,'Règlement',()=>funds.manage(pilot,pilotCandidate,false),'hub-item')
+   action(tools,'Litiges',()=>mediator.manage(pilot,pilotCandidate,false),'hub-item')
+  }
+  const link=(title,fn)=>{
+   const b=add(body,'div','','hub-link')
+   action(b,title,fn,'hub-button')
+   add(b,'b','›').setAttribute('aria-hidden','true')
+  }
+  link('Notifications'+(total?' · '+total+' non lue'+(total>1?'s':''):''),()=>notices.show())
+  if(!api){
+   add(body,'h3','Côté client','hub-group')
+   link('Comparer deux candidatures',()=>panel(demoMission))
+   link('Tester la notation',()=>$('#testReview').click())
+   add(body,'h3','Côté prestataire','hub-group')
+   link('Mes disponibilités',()=>planner.manage(exampleProfile))
+   link('Mes vérifications',()=>checksUI.manage(exampleProfile))
+   link('Tester une candidature',()=>panel(demoService))
+  }
+  if(staff){
+   const admin=add(body,'details','','staff-tools')
+   add(admin,'summary',api?'Administration':'Simuler la gestion des dossiers')
+   action(admin,'Contrôles des profils',()=>checksUI.admin(),'back')
+   action(admin,'Médiation',()=>mediator.admin(),'back')
+  }
+ }
  async function mine(){
   open('Mon espace')
   const run=epoch
   status.textContent='Chargement…'
   try{
-   const rows=api?await api():sample
+   const [rows,info]=await Promise.all([api?api():sample,notices.request('count')])
    if(run!==epoch)return
    status.textContent=''
-   if(!api){
-    add(body,'p','Essais avec des données fictives','context')
-    action(body,'Suivre une mission',()=>thread(pilot,pilotCandidate,true))
-    action(body,'Tester la notation',()=>$('#testReview').click(),'back')
-    action(body,'Comparer deux candidatures',()=>panel(demoMission))
-    action(body,'Tester une candidature',()=>panel(demoService),'back')
-   }
-   if(!rows.length)add(body,'p','Aucun dépôt personnel.','context')
+   dashboard(info.staff,info.total)
+   if(rows.length)add(body,'h3','Mes dépôts','hub-group')
+   else if(api)add(body,'p','Aucun dépôt personnel.','context')
    for(const r of rows){
     const card=document.createElement('article')
     card.className='tile'
     for(const text of [r.kind==='service'?'Prestation':'Mission',r.sector+' · '+r.city+', '+r.country,r.frequency+(r.price?' · '+r.price:''),...profileLines(r.profile),r.details,api?(r.accepting?'Ouverte':'Privé'):'Simulation']){
      const p=document.createElement('p');p.textContent=text;p.style.overflowWrap='anywhere';card.append(p)
     }
-    if(r.kind==='service')action(card,'Mon portfolio',()=>gallery(r.id,mine),'back')
+    if(r.kind==='service'){
+     action(card,'Mes disponibilités',()=>planner.manage(r),'back')
+     action(card,'Mes vérifications',()=>checksUI.manage(r),'back')
+     action(card,'Mon portfolio',()=>gallery(r.id,mine),'back')
+    }
     if(r.kind==='mission'||r.profile)action(card,r.kind==='mission'?'Gérer les candidatures':'Voir les missions compatibles',()=>panel(r))
     body.append(card)
    }
@@ -658,4 +749,5 @@ export function mount(root, countries, api) {
   demo.hidden=false
   demo.onclick=()=>panel(demoMission)
  }
+ return {sync:notices.sync,stop:()=>{epoch++;notices.stop();dialog.close()}}
 }
