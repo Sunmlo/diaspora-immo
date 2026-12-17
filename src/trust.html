@@ -1,0 +1,67 @@
+<style>
+#trust{--pine:#163e30;--paper:#fbf8f1;background:var(--paper);color:var(--pine);min-height:100vh;font:16px/1.5 "DM Sans",Arial,sans-serif}
+#trust *{box-sizing:border-box}
+#trust :is(h1,h2,h3,p){margin:0}
+#trust :is(button,input,select,textarea){font:inherit;cursor:pointer}
+#trust :is(button,a){color:inherit;text-decoration:none}
+#trust button{background:none;border:none;padding:0;text-align:left}
+#trust .wrap{width:min(1120px,90%);margin:auto}
+#trust .row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+#trust header{padding:18px 0}
+#trust .brand{font: bold 29px Georgia;letter-spacing:-1px}
+#trust .brand i{font-weight:400;color:#994326}
+#trust .tag{font:bold 11px/1.6 Arial;letter-spacing:2px;text-transform:uppercase}
+#trust .hero{background:#123a2c;color:#fff9ed;overflow:hidden}
+#trust .hero .wrap{display:grid;grid-template-columns:1.55fr 1fr;align-items:center;padding:56px 0;gap:5%}
+#trust h1,#trust h2{font:400 clamp(38px,4.7vw,68px)/1.07 Fraunces,Georgia;letter-spacing:-.04em;margin:15px 0}
+#trust h2{font-size:clamp(30px,3vw,42px)}
+#trust .hero p{max-width:530px;font-size:18px;color:#e3e9df}
+#trust .hero :is(i,.tag){color:#f6cb86}
+#trust .actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:26px}
+#trust .btn{display:inline-block;background:var(--pine);color:white;border-radius:30px;padding:13px 22px;font-weight:bold}
+#trust .hero .btn{background:#f8cc85;color:#16372a}
+#trust .hero .alt{color:white;background:transparent;border:1px solid #aac3af}
+#trust button:hover,#trust a:hover{text-decoration:underline;text-underline-offset:4px}
+#trust .art{position:relative;max-width:390px;margin:auto;width:100%}
+#trust svg{display:block;width:100%}
+#trust section{padding:36px 0}
+#trust .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:14px;margin:20px auto}
+#trust .tile{padding:19px;border:1px solid #dedacc;background:#fffdf9;border-radius:14px;display:grid;gap:10px;align-content:start}
+#trust .tile strong{font:500 24px/1.1 Georgia}
+#trust .tile small{font-size:15px;color:#514f46}
+#trust .tile .tag{color:#964329}
+#trust dialog{border:0;border-radius:18px;color:inherit;width:min(570px,95vw);max-height:90dvh;padding:25px;background:var(--paper)}
+#trust dialog::backdrop{background:#09231bba}
+#trust label{font-size:14px;font-weight:bold;display:block;margin:11px 0}
+#trust :is(input,textarea,select){display:block;width:100%;min-width:0;background:white;color:#163e30;padding:10px;border:1px solid #b2b9ad;border-radius:8px;font-size:16px;font-weight:400;margin-top:4px;cursor:auto}
+#trust .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#trust .pair>*{min-width:0}
+#trust .notice{background:#eee5d4;padding:12px 5%;font-size:14px}
+#trust .status{color:#923719;margin:10px 0;overflow-wrap:anywhere}
+#trust footer{padding:24px 0;border-top:1px solid #ddd6c9}
+@media(max-width:720px){#trust .hero .wrap{display:block;padding:36px 0}#trust .art{max-width:245px;margin-top:24px}#trust .hero p{font-size:16px}#trust .btn{padding:12px 15px}#trust header.row{font-size:14px}#trust .pair{display:block}#trust .actions{gap:9px}#trust .brand{font-size:25px}}
+</style>
+<div id="trust">
+<header class="wrap row"><a class="brand" href="/trust">Sokilé <i>Trust</i></a><a href="/">Immobilier ↗</a><button id="mine">Mon espace</button></header>
+<div class="notice" id="pilot">Accès pilote · Les demandes restent privées jusqu’à leur examen. Aucune réservation ni aucun paiement.</div>
+<div class="hero"><div class="wrap"><div>
+<span class="tag">Diaspora &nbsp; / &nbsp; Talents locaux</span>
+<h1>Le retour peut attendre.<br><i>Votre projet en Afrique, lui, peut commencer.</i></h1>
+<p>Une récolte à suivre à Mbour, un stock à vérifier à Douala ? Décrivez la mission à confier sur place, même si vous restez à l’étranger.</p>
+<div class="actions"><button class="btn" id="need">Confier une mission</button><button class="btn alt" id="work">Proposer mes services</button></div></div>
+<div class="art"><svg viewBox="0 0 400 390" aria-hidden="true">
+<defs><clipPath id="arch"><path d="M22 380V185a178 178 0 0 1 356 0v195Z"/></clipPath></defs>
+<g clip-path="url(#arch)"><path fill="#f3bd83" d="M0 0h400v390H0z"/><circle cx="238" cy="127" r="73" fill="#ffebba"/>
+<path fill="#ca7044" d="M0 186Q98 116 199 202Q318 127 400 176V390H0"/>
+<path fill="#984531" d="M0 216Q210 249 400 172V390H0"/>
+<path fill="#fce1ac" d="M248 251v-51h77v51"/><path fill="#653422" d="M233 201l51-35 55 35M277 251v-31h18v31"/>
+<path fill="#749261" d="M0 221Q187 213 400 285V390H0"/>
+<path fill="#295741" d="M0 330Q142 244 400 231V400H0"/>
+<path stroke="#b3bf75" stroke-width="9" fill="none" d="M400 253Q150 280 35 398M400 272Q256 295 164 390M400 302Q330 326 277 390"/>
+<g fill="#123a2c"><path d="M109 261q35-82-9-132l23 5 7 28 40-35 5 7-41 47 4 80z"/><path d="M35 135q-5-25 34-28 1-21 25-18 17-28 58-7 32-6 39 15 43-2 43 33-37 12-73-1-18 22-62 7-49 14-64-1"/></g></g>
+<path stroke="#ffe0a6" fill="none" d="M14 385V185a186 184 0 0 1 372 0v200Z"/></svg></div></div></div>
+<section class="wrap"><div class="row"><h2>Que souhaitez-vous faire sur place ?</h2><button id="all">Voir les 17 catégories ↓</button></div><div class="grid" id="sectors"></div>
+<p>Choisissez le lieu et la fréquence, puis précisez ce que vous souhaitez recevoir après chaque intervention. Les prestataires indiquent leurs compétences et leur zone d’intervention.</p></section>
+<footer class="wrap row"><span>Sokilé Trust · Afrique de l’Ouest et centrale</span><a href="mailto:contact@sokile.com?subject=Sokil%C3%A9%20Trust">contact@sokile.com</a></footer>
+<dialog><div class="row"><span class="tag">Sokilé Trust</span><button id="close" aria-label="Fermer">Fermer ×</button></div><h2 id="title"></h2><div id="body"></div><p role="status" class="status"></p></dialog>
+</div>

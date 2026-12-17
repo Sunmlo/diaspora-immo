@@ -3300,6 +3300,8 @@ function SokileApp() {
   const inputBase = {border:`1px solid ${C.sand}`,borderRadius:"9px",padding:"11px 13px",fontSize:"15px",outline:"none",color:C.dark,fontFamily:F};
   const chipBase = (active) => ({background:active?C.forest:C.white,color:active?C.white:C.dark,border:`1px solid ${active?C.forest:C.sand}`,borderRadius:"22px",padding:"9px 16px",fontSize:"14px",fontWeight:active?700:500,cursor:"pointer",fontFamily:F,transition:"all 0.15s"});
 
+  if (['/trust','/trust/'].includes(location.pathname)) return <TrustPilot user={apercu?null:user} onLogin={setUser}/>;
+
   return (
     <div style={{minHeight:"100vh",background:C.cream,fontFamily:F,overflowX:"hidden",display:"flex",flexDirection:"column"}}>
       <style>{`
@@ -3523,6 +3525,7 @@ button,input,select,textarea{font-size:inherit}
           </div>
         </div>
       </header>
+      {route.nom==="accueil" && tab!=="admin" && <a href="/trust" style={{textAlign:"center",padding:"11px",background:C.cream,color:C.forest,fontWeight:700}}>Sokilé Trust · Confier une mission ou proposer ses services →</a>}
 
       {route.nom==="accueil"&&tab!=="admin"&&<BandeauActualites onOpen={()=>{setSousOnglet("actu");switchTab("guides");}}/>}
 
@@ -4088,4 +4091,45 @@ button,input,select,textarea{font-size:inherit}
       {programEditor&&programPublisher&&<ProgramEditor api={programApi} user={vu} existing={programEditor} onClose={()=>setProgramEditor(null)} onSaved={()=>setProgramRefresh(x=>x+1)}/>}
     </div>
   );
+}
+
+function TrustPilot({user,onLogin}){
+  const host=useRef(null), session=useRef(user)
+  session.current=user
+  const [login,setLogin]=useState(false)
+  const [failed,setFailed]=useState(false)
+  useEffect(()=>{
+    document.title="Sokilé Trust — Vos projets en Afrique"
+    let live=true
+    Promise.all([import('./trust.mjs'),import('./trust.html?raw')]).then(([{mount},markup])=>{
+      if(!live)return
+      const root=host.current
+      root.innerHTML=markup.default
+      mount(root,COUNTRIES_ANNONCES.map(c=>c.name),async data=>{
+        const token=session.current?.token
+        const signin=()=>{
+          root.querySelector('dialog').close()
+          setLogin(true)
+          throw new Error("Connectez-vous puis réessayez.")
+        }
+        if(!token)signin()
+        const res=await fetch(SUPABASE_URL+'/rest/v1/trust_requests'+(data?'':'?select=kind,sector,country,city,frequency,details,price&order=created_at.desc'),{
+          method:data?'POST':'GET',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+token,'Content-Type':'application/json'},
+          body:data?JSON.stringify(data):undefined
+        })
+        if(res.status===401)signin()
+        if(!res.ok)throw new Error("Service indisponible. Vérifiez Mon espace avant de réessayer.")
+        return data?null:res.json()
+      })
+    }).catch(()=>{if(live)setFailed(true)})
+    return ()=>{live=false}
+  },[])
+  function restore(){
+    setLogin(false)
+    host.current?.querySelector('dialog')?.showModal()
+    const status=host.current?.querySelector('.status')
+    if(status)status.textContent='Réessayez le dépôt ou rouvrez Mon espace après connexion.'
+  }
+  return <><style>{'body{margin:0}'}</style><div ref={host}/>{failed&&<a href="/">Chargement impossible. Retour à Sokilé</a>}
+    {login&&<LoginModal onLogin={u=>{onLogin(u);restore()}} onClose={restore}/>}</>
 }
