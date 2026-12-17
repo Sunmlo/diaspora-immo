@@ -91,6 +91,15 @@
 #trust dialog{padding:19px;border-radius:20px 20px 0 0;margin:auto auto 0;width:100%;max-width:100%;max-height:95dvh}
 #trust .actions .btn{flex:1;text-align:center}
 }
+
+#trust dialog .back{display:block;color:#006449;padding:8px 0}
+#trust dialog .context{font-weight:bold;margin:10px 0}
+#trust .candidate h3{margin:5px 0;font-size:21px}
+#trust .candidate small{background:#ddf9ee;border-radius:20px;padding:4px 10px;color:#006044}
+#trust dialog .tile{overflow-wrap:anywhere;padding:16px}
+#trust dialog .tile p{margin:5px 0}
+#trust dialog .btn{margin-top:10px}
+#trust #demo{color:#006449;padding:12px}
 </style>
 <div id="trust">
 <header class="wrap row"><a class="brand" href="/trust">Sokilé <span>Trust</span></a><button id="work">Proposer mes services</button><button id="mine" aria-label="Mon espace"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21q0-7 8-7t8 7"/></svg><span>Mon espace</span></button></header>
@@ -98,6 +107,6 @@
 <form role="search" class="search"><input aria-label="Rechercher un service" id="query" type="search" placeholder="Suivi de chantier, récolte…" maxlength="90"><button id="go" aria-label="Rechercher"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg></button></form></div></div>
 <div class="wrap deck"><div id="sectors"></div></div>
 <section class="wrap sub"><div class="row"><h2 id="matches" aria-live="polite">Accès rapide</h2><button id="need">+ Autre demande</button></div><div id="quick"></div></section>
-<footer class="wrap row"><span id="pilot">Pilote privé · Aucun paiement</span><a href="/">Sokilé Immobilier</a></footer>
+<footer class="wrap row"><button id="demo" hidden>Comparer des profils fictifs</button><span id="pilot">Pilote privé · Aucun paiement</span><a href="/">Sokilé Immobilier</a></footer>
 <dialog aria-labelledby="title"><div class="row"><span class="tag">Sokilé Trust</span><button id="close" aria-label="Fermer">Fermer ×</button></div><h2 id="title"></h2><div id="body"></div><p role="status" class="status"></p></dialog>
 </div>

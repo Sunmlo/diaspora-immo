@@ -125,6 +125,11 @@ export function mount(root, countries, api) {
   <div class="pair"><label>Pays d’intervention<select required name="country"><option value="">Choisir</option>${options(countries)}</select></label>
   <label>Ville ou commune<input name="city" required maxlength="80" pattern=".*[^ ].*" placeholder="Ex. Mbour"></label></div>
   </div><div class="part"><label>${pro?'Disponibilité':'Fréquence'}<select name="frequency">${options(['Ponctuelle','Récurrente','Longue durée'])}</select></label>
+  ${pro?`<label>Prénom ou nom professionnel<input name="alias" maxlength="45" required placeholder="Ex. Awa D."></label>
+  <label>Formation ou spécialité<input required name="training" maxlength="100" placeholder="Ex. Technicienne agricole"></label>
+  <label>Langues de travail<input required name="languages" maxlength="80" placeholder="Français, wolof…"></label>
+  <label>Mobilité et frais de déplacement<input required name="mobility" maxlength="120" placeholder="Ex. 20 km, transport inclus"></label>
+  <label>Outils maîtrisés<input required name="tools" maxlength="120" placeholder="Photos, GPS, tableur…"></label>`:''}
   <label>${pro?'Compétences, expérience et disponibilités':'Instructions, dates et compte rendu attendu'}<textarea rows="4" name="details" minlength="20" maxlength="1600" required placeholder="${pro?'Ex. Technicienne agricole, disponible le samedi…':'Ex. Deux visites par mois et un relevé des quantités…'}"></textarea></label>
   </div><div class="part"><div class="pair"><label>Prix client par intervention<input name="price" inputmode="decimal" maxlength="12" required placeholder="Ex. 100"></label>
   <label>Devise<select name="unit"><option>EUR</option><option id="local" disabled>FCFA</option></select></label></div>
@@ -181,6 +186,7 @@ export function mount(root, countries, api) {
    if(!f.elements.city.value.trim()){status.textContent='Indiquez une ville.';return}
    if(step===0)return show(1)
    if(f.elements.details.value.trim().length<20){status.textContent='Précisez votre demande en 20 caractères minimum.';return}
+   if(step===1&&pro&&[...parts[1].querySelectorAll('input')].some(x=>!x.value.trim())){status.textContent='Complétez votre profil.';return}
    if(step===1)return show(2)
    $('.tag').textContent='Sokilé Trust'
    const data=Object.fromEntries([...new FormData(f)].map(([k,v])=>[k,v.trim()]))
@@ -189,9 +195,16 @@ export function mount(root, countries, api) {
    data.price=refresh()
    delete data.unit
    if(!data.price){status.textContent='Montant invalide. Minimum 0,05 EUR ou 5 FCFA.';return}
+   if(pro){
+    data.profile={}
+    for(const key of ['alias','training','languages','mobility','tools']){
+     data.profile[key]=data[key]
+     delete data[key]
+    }
+   }
    pending=data
    status.textContent=''
-   $('.summary').textContent=[heading,data.sector,data.city+' · '+data.country,data.frequency,data.details].join('\n')
+   $('.summary').textContent=[heading,data.sector,data.city+' · '+data.country,data.frequency,...profileLines(data.profile),data.details].join('\n')
    review.querySelector('.quote').innerHTML=quote.innerHTML
    $('#title').textContent='Votre récapitulatif'
    f.hidden=true
@@ -206,13 +219,90 @@ export function mount(root, countries, api) {
    status.textContent='Enregistrement…'
    try{
     if(api) await api(data)
-    else sample.unshift(data)
+    else sample.unshift({...data,id:'draft'+sample.length,accepting:false})
     if(run!==epoch)return
     open(api?'Demande enregistrée':'Simulation réussie')
-    body.innerHTML='<p>'+(api?'En attente d’examen. Aucune mise en relation à ce stade.':'Aucune donnée envoyée. Retrouvez cet essai dans Mon espace.')+'</p><div class="actions"><button class="btn">Voir mon espace</button></div>'
+    body.innerHTML='<p>'+(api?'Retrouvez votre dépôt privé dans Mon espace.':'Aucune donnée envoyée. Retrouvez cet essai dans Mon espace.')+'</p><div class="actions"><button class="btn">Voir mon espace</button></div>'
     body.querySelector('button').onclick=mine
    }catch(error){if(run===epoch)status.textContent=error.message}
    finally{submit.disabled=false;review.querySelector('#edit').disabled=false}
+  }
+ }
+ function add(parent,tag,text,cls=''){
+  const el=document.createElement(tag)
+  el.textContent=text
+  el.className=cls
+  parent.append(el)
+  return el
+ }
+ function action(parent,text,fn,cls='btn'){
+  const b=add(parent,'button',text,cls)
+  b.type='button'
+  b.onclick=async()=>{
+   b.disabled=true
+   try{await fn()}catch(err){status.textContent=err.message}finally{b.disabled=false}
+  }
+ }
+ const profileLines=p=>p?[p.alias+' · '+p.training,p.languages+' · '+p.mobility,p.tools]:[]
+ const examples=[
+  ['Awa D.','Technicienne agricole','Français, wolof','25 km · transport inclus','Tableur, rapport photo','Disponible le samedi. Je contrôle les lignes de goutte-à-goutte et relève les anomalies.','25 000 XOF'],
+  ['Moussa S.','Ingénieur agronome','Français, anglais','40 km · frais à convenir','GPS, photos, visioconférence','Suivi de cultures maraîchères. Disponible sous 48 h avec compte rendu écrit.','30 000 XOF']
+ ].map(([alias,training,languages,mobility,tools,details,price],i)=>({id:i,profile:{alias,training,languages,mobility,tools},details,price,city:i?'Saly':'Mbour',frequency:'Récurrente'}))
+ const demoMission={id:'farm',kind:'mission',sector:'Agriculture',country:'Sénégal',city:'Mbour',price:'30 000 XOF',frequency:'Récurrente',details:'Contrôler l’irrigation et transmettre six photos chaque samedi.',accepting:true}
+ const demoService={kind:'service',id:'local',sector:'Agriculture',country:'Sénégal',city:'Mbour',profile:{alias:'Mon profil test'}}
+ const synthetic=new Map()
+ async function match(r,op,other){
+  if(api)return api({action:op,item:r.id,other},true)
+  if(!synthetic.has(r.id))synthetic.set(r.id,r===demoMission?examples:r===demoService?[{...demoMission}]:[])
+  const list=synthetic.get(r.id)
+  if(op==='list')return list
+  if(op==='open'||op==='close'){r.accepting=op==='open';return}
+  const choice=list.find(x=>x.id===other)
+  if(['apply','withdraw'].includes(op))choice.applied=op==='apply'
+  else choice.shortlisted=op==='star'
+ }
+ async function panel(r){
+  const pro=r.kind==='service'
+  open(pro?'Missions compatibles':'Candidatures')
+  const run=epoch
+  $('.tag').textContent=api?'Sokilé Trust':'Exemple fictif'
+  action(body,'‹ Mon espace',mine,'back')
+  add(body,'p',r.sector+' · '+r.city+', '+r.country,'context')
+  if(!pro){
+   add(body,'small',r.accepting?'Ouverte aux candidatures':'Candidatures fermées')
+   action(body,r.accepting?'Fermer les candidatures':'Ouvrir les candidatures',()=>{
+    if(!r.accepting){
+     open('Partager cette mission ?')
+     add(body,'p','Les prestataires inscrits dans ce pays et ce secteur verront la ville, le budget, la fréquence et vos instructions. Retirez toute coordonnée privée avant le dépôt.')
+     add(body,'p',[r.city,r.frequency,r.price,r.details].join(' · '),'tile')
+     action(body,'Confirmer l’ouverture',async()=>{await match(r,'open');r.accepting=true;await panel(r)})
+     action(body,'Annuler',()=>panel(r),'back')
+    }else return match(r,'close').then(()=>{r.accepting=false;return panel(r)})
+   },'back')
+  }
+  const rows=await match(r,'list')
+  if(run!==epoch)return
+  if(!rows.length)add(body,'p',pro?'Aucune mission dans ce pays et ce secteur pour le moment.':'Aucune candidature reçue.','tile')
+  for(const a of rows){
+   const el=add(body,'article','','tile candidate')
+   add(el,'small',a.shortlisted?'Présélectionné':pro?(a.applied?'Candidature envoyée':'Mission ouverte'):'Profil déclaratif')
+   add(el,'h3',pro?a.city:a.profile?.alias||'Prestataire')
+   add(el,'b',a.price+' / intervention')
+   if(!pro)add(el,'p',a.city+' · '+a.frequency)
+   else add(el,'p',a.frequency+(a.accepting?'':' · Candidatures fermées'))
+   for(const line of profileLines(a.profile).slice(1))add(el,'p',line)
+   if(a.profile)add(el,'p',a.profile.training)
+   add(el,'p',a.details)
+   const op=pro?(a.applied?'withdraw':'apply'):(a.shortlisted?'unstar':'star')
+   action(el,{star:'Présélectionner',unstar:'Retirer de la sélection',apply:'Voir avant de postuler',withdraw:'Retirer ma candidature'}[op],async()=>{
+    if(op==='apply'){
+     open('Envoyer ma candidature ?')
+     add(body,'p','Le client recevra votre profil, votre expérience et votre tarif. Aucune réservation à ce stade.')
+     add(body,'p',[...profileLines(r.profile),r.details,r.price].filter(Boolean).join(' · '),'tile')
+     action(body,'Envoyer ma candidature',async()=>{await match(r,op,a.id);await panel(r)})
+     action(body,'Retour',()=>panel(r),'back')
+    }else{await match(r,op,a.id);await panel(r)}
+   })
   }
  }
  async function mine(){
@@ -222,13 +312,20 @@ export function mount(root, countries, api) {
   try{
    const rows=api?await api():sample
    if(run!==epoch)return
-   status.textContent=rows.length?'':'Aucune demande pour le moment.'
+   status.textContent=''
+   if(!api){
+    add(body,'p','Essais avec des données fictives','context')
+    action(body,'Comparer deux candidatures',()=>panel(demoMission))
+    action(body,'Tester une candidature',()=>panel(demoService),'back')
+   }
+   if(!rows.length)add(body,'p','Aucun dépôt personnel.','context')
    for(const r of rows){
     const card=document.createElement('article')
     card.className='tile'
-    for(const text of [r.kind==='service'?'Prestation':'Mission',r.sector+' · '+r.city+', '+r.country,r.frequency+(r.price?' · '+r.price:''),r.details,api?'En attente d’examen':'Simulation']){
+    for(const text of [r.kind==='service'?'Prestation':'Mission',r.sector+' · '+r.city+', '+r.country,r.frequency+(r.price?' · '+r.price:''),...profileLines(r.profile),r.details,api?(r.accepting?'Ouverte':'Privé'):'Simulation']){
      const p=document.createElement('p');p.textContent=text;p.style.overflowWrap='anywhere';card.append(p)
     }
+    if(r.kind==='mission'||r.profile)action(card,r.kind==='mission'?'Gérer les candidatures':'Voir les missions compatibles',()=>panel(r))
     body.append(card)
    }
   }catch(error){if(run===epoch)status.textContent=error.message}
@@ -236,4 +333,9 @@ export function mount(root, countries, api) {
  $('#need').onclick=()=>form(false,16,query.value)
  $('#work').onclick=()=>form(true)
  $('#mine').onclick=mine
+ if(!api){
+  const demo=$('#demo')
+  demo.hidden=false
+  demo.onclick=()=>panel(demoMission)
+ }
 }

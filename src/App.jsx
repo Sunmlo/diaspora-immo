@@ -4105,7 +4105,7 @@ function TrustPilot({user,onLogin}){
       if(!live)return
       const root=host.current
       root.innerHTML=markup.default
-      mount(root,COUNTRIES_ANNONCES.map(c=>c.name),async data=>{
+      mount(root,COUNTRIES_ANNONCES.map(c=>c.name),async (data,rpc=false)=>{
         const token=session.current?.token
         const signin=()=>{
           root.querySelector('dialog').close()
@@ -4113,13 +4113,14 @@ function TrustPilot({user,onLogin}){
           throw new Error("Connectez-vous puis réessayez.")
         }
         if(!token)signin()
-        const res=await fetch(SUPABASE_URL+'/rest/v1/trust_requests'+(data?'':'?select=kind,sector,country,city,frequency,details,price&order=created_at.desc'),{
+        const endpoint=rpc?'rpc/trust_matches':'trust_requests'+(data?'':'?select=id,kind,sector,country,city,frequency,details,price,profile,accepting&order=created_at.desc')
+        const res=await fetch(SUPABASE_URL+'/rest/v1/'+endpoint,{
           method:data?'POST':'GET',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+token,'Content-Type':'application/json'},
           body:data?JSON.stringify(data):undefined
         })
         if(res.status===401)signin()
         if(!res.ok)throw new Error("Service indisponible. Vérifiez Mon espace avant de réessayer.")
-        return data?null:res.json()
+        return data&&!rpc?null:res.json()
       })
     }).catch(()=>{if(live)setFailed(true)})
     return ()=>{live=false}

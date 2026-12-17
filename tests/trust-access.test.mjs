@@ -1,0 +1,41 @@
+import {PGlite} from '@electric-sql/pglite'
+import {readFileSync} from 'node:fs'
+import assert from 'node:assert/strict'
+const db=new PGlite()
+await db.exec("create role authenticated;create role anon;create schema auth;create table auth.users(id uuid primary key);insert into auth.users values ('00000000-0000-0000-0000-000000000001'),('00000000-0000-0000-0000-000000000002');create function auth.uid() returns uuid language sql as $$select current_setting('request.uid')::uuid$$; grant usage on schema auth to authenticated;")
+for(const file of ['20261217103000_trust_requests','20261217120000_trust_matches']){
+ await db.exec(readFileSync(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'))
+}
+const login=n=>db.exec("set role authenticated;set request.uid='00000000-0000-0000-0000-00000000000"+n+"'")
+const create=async(kind,sector='Agriculture')=>(await db.query("insert into trust_requests(kind,sector,country,city,frequency,details,profile) values($1,$2,'Sénégal','Mbour','Ponctuelle','Vérifier la parcelle B', $3) returning id",[kind,sector,kind==='service'?'{"alias":"Awa"}':null])).rows[0].id
+const match=async(action,id,other=null)=>(await db.query('select trust_matches($1,$2,$3) as data',[action,id,other])).rows[0].data
+await login(1)
+const job=await create('mission'), own=await create('service')
+await login(2)
+const profile=await create('service'),other=await create('service','Immobilier')
+assert.deepEqual(await match('list',profile),[])
+await assert.rejects(match('apply',profile,job))
+await assert.rejects(match('open',job))
+await login(1)
+await match('open',job)
+await assert.rejects(match('apply',own,job))
+await login(2)
+await assert.rejects(match('apply',other,job))
+assert.equal((await match('list',profile)).length,1)
+await match('apply',profile,job)
+await assert.rejects(match('apply',profile,job))
+await assert.rejects(match('star',job,profile))
+await assert.rejects(db.query('select * from trust_applications'))
+await login(1)
+const [candidate]=await match('list',job)
+assert.equal(candidate.profile.alias,'Awa')
+assert.equal(candidate.owner_id,undefined)
+await match('star',job,profile)
+await match('close',job)
+await login(2)
+assert.equal((await match('list',profile))[0].shortlisted,true)
+await match('withdraw',profile,job)
+assert.deepEqual(await match('list',profile),[])
+await db.exec('set role anon')
+await assert.rejects(match('list',profile))
+await db.close()
