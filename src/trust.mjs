@@ -258,6 +258,15 @@ export function mount(root, countries, api) {
   if(op==='list')return list
   if(op==='open'||op==='close'){r.accepting=op==='open';return}
   const choice=list.find(x=>x.id===other)
+  if(op==='thread')return {phase:choice.phase||'pending',events:choice.events||[]}
+  if(op==='evidence')return choice.events.find(e=>e.id===feedback.id).photos
+  if(['message','report','revision','accepted'].includes(op)){
+   choice.events??=[]
+   choice.events.push({...feedback,id:String(choice.events.length+1),time:new Date(),type:op,
+    count:feedback.photos?.length,body:op==='accepted'?'Prestation validée':feedback.body})
+   choice.phase=({report:'delivered',revision:'assigned',accepted:'done'})[op]||choice.phase
+   return
+  }
   if(op==='photos')return choice.photos
   if(op==='rate'){
    Object.assign(choice,feedback,{photoCount:feedback.photos.length,rating:{count:1,avg:feedback.stars}})
@@ -427,6 +436,107 @@ export function mount(root, countries, api) {
   }
   action(body,'Voir le portfolio',()=>gallery(svc,back),'back')
  }
+ const pilot={...demoMission,id:'followup',accepting:false}
+ const pilotCandidate={...examples[0],phase:'assigned',applied:true,events:[
+  {type:'message',client:true,body:'Pouvez-vous vérifier les deux rangées ce matin ?',time:new Date(Date.now()-5400000)},
+  {type:'message',client:false,body:'Oui, je suis sur la parcelle. Je vous envoie le relevé après la visite.',time:new Date(Date.now()-3600000)}
+ ]}
+ synthetic.set(pilot.id,[pilotCandidate])
+ async function thread(r,a,pro,mode='message',draft=''){
+  const demo=!api&&r.kind==="mission"
+  const send=(op,data)=>match(r,op,a.id,{...data,...(!api?{client:!pro}:{})})
+  const refresh=()=>thread(r,a,pro)
+  const run=epoch
+  const {phase,events}=await send('thread')
+  if(run!==epoch)return
+  const last=events.filter(e=>e.type==='report').at(-1)
+  if((mode==='report'&&phase!=='assigned')||(mode==='revision'&&phase!=='delivered'))mode='message'
+  open(mode==='report'?'Compte rendu':mode==='revision'?'Demander une précision':'Suivi de mission')
+  const view=epoch
+  $('.tag').textContent=demo?'Démo · '+(pro?'Prestataire':'Client'):'Échange privé'
+  const controls=add(body,'div','','row')
+  action(controls,'‹ Retour',mode==='message'?(r===pilot?mine:()=>panel(r)):refresh,'back')
+  if(demo)action(controls,pro?'Vue client':'Vue prestataire',()=>thread(r,a,!pro),'back')
+  else if(mode==='message')action(controls,'Actualiser',()=>thread(r,a,pro,mode,body.querySelector('textarea')?.value),'back')
+  add(body,'b',r.sector+' · '+(pro&&!demo?a.city:r.city))
+  add(body,'p',(!pro?a.profile.alias+' · ':'')+({pending:'Candidature',assigned:'En cours',delivered:'À valider',done:'Terminée'}[phase]||'Candidature'),'hint')
+  const stream=add(body,'section','','stream')
+  stream.setAttribute('aria-label','Historique de la mission')
+  if(!events.length)add(stream,'p','Aucun message pour le moment.','hint')
+  for(const event of events){
+   const bubble=add(stream,'article','',event.type==='message'?(event.client!==pro?'sent':'received'):'document')
+   add(bubble,'small',(event.client!==pro?'Vous':event.client?'Client':'Prestataire')+' · '+new Date(event.time).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))
+   if(event.type==='report')add(bubble,'b','Compte rendu')
+   if(event.type==='revision')add(bubble,'b','Précision demandée')
+   add(bubble,'p',event.body)
+   if(event.count)action(bubble,'Photos privées ('+event.count+')',async()=>{
+    const imgs=await send('evidence',{id:event.id})
+    if(epoch!==view)return
+    for(const pic of imgs)photo(bubble,pic).className='fullphoto'
+    bubble.querySelector('button').remove()
+   },'back')
+  }
+  stream.scrollTop=stream.scrollHeight
+  if(phase==='done'){
+   if(!pro&&!a.stars)action(body,'Noter la prestation',()=>review(r,a,api?()=>panel(r):refresh))
+   if(a.stars)add(body,'p','Note de la mission · '+a.stars+'/5','context')
+   return
+  }
+  if(mode==='message'&&phase==='assigned'&&pro)action(body,'Rédiger le compte rendu',()=>thread(r,a,pro,'report'))
+  if(mode==='message'&&phase==='delivered'&&!pro&&last){
+   const buttons=add(body,'div','','decide')
+   action(buttons,'Valider la prestation',()=>{
+    open('Valider la prestation ?')
+    add(body,'p',last.body,'tile')
+    add(body,'p','La mission sera terminée et vous pourrez noter le prestataire. Aucun paiement dans le pilote.','hint')
+    action(body,'Confirmer la validation',async()=>{await send('accepted',{id:last.id});await refresh()})
+    action(body,'Retour',refresh,'back')
+   })
+   action(buttons,'Demander une précision',()=>thread(r,a,pro,'revision'),'back')
+  }
+  const input=add(add(body,'label',{message:'Message privé',report:'Observations et prochaines étapes',revision:'Point à vérifier'}[mode]),'textarea','')
+  input.rows=mode==='message'?2:4
+  input.maxLength=2000
+  input.value=draft
+  input.placeholder=mode==='report'?'Ce que vous avez constaté, les points à confirmer et la suite proposée…':'Écrire ici…'
+  const photos=[]
+  let loading=false
+  if(mode==='report'){
+   add(body,'small','20 caractères minimum. Photos privées, hors portfolio.')
+   const strip=add(body,'div','','strip')
+   const upload=add(body,'input','')
+   upload.type='file';upload.multiple=true;upload.accept='image/*';upload.hidden=true
+   action(body,'+ Ajouter des photos (3 max.)',()=>upload.click(),'back')
+   const picker=body.lastChild
+   function render(){
+    strip.replaceChildren()
+    photos.forEach((v,i)=>{
+     const box=add(strip,'div','')
+     photo(box,v)
+     action(box,'Retirer',()=>{photos.splice(i,1);render()},'back')
+    })
+    picker.hidden=photos.length===3
+   }
+   upload.onchange=async()=>{
+    const files=[...upload.files];upload.value=''
+    if(files.length+photos.length>3){status.textContent='3 photos maximum.';return}
+    picker.disabled=loading=true
+    status.textContent='Préparation des photos…'
+    try{
+     for(const file of files)photos.push(await compress(file))
+     if(epoch===view)status.textContent=''
+    }catch{if(epoch===view)status.textContent='Photo illisible ou supérieure à 20 Mo.'}
+    finally{loading=picker.disabled=false;render()}
+   }
+  }
+  action(body,{message:'Envoyer',report:'Transmettre le compte rendu',revision:'Envoyer ma demande'}[mode],async()=>{
+   if(loading)return
+   const text=input.value.trim()
+   if(!text||mode==='report'&&text.length<20){status.textContent=mode==='report'?'20 caractères minimum.':'Écrivez votre message.';return}
+   await send(mode,{body:text,id:last?.id,photos})
+   if(epoch===view)await refresh()
+  })
+ }
  function progress(el,r,a,pro){
   const back=()=>panel(r)
   if(!pro){
@@ -442,6 +552,7 @@ export function mount(root, countries, api) {
     action(body,'Retour',back,'back')
    })
   }
+  if(!pro||a.applied)action(el,a.phase==='assigned'&&pro?'Envoyer un compte rendu':a.phase==='delivered'&&!pro?'Examiner le compte rendu':'Messages et suivi',()=>thread(r,a,pro),'back')
   if(a.stars){
    add(el,'p','Note de la mission · '+a.stars+'/5','context')
    if(a.note)add(el,'p',a.note)
@@ -452,15 +563,7 @@ export function mount(root, countries, api) {
    if(!pro)action(el,'Noter la prestation',()=>review(r,a,back))
    return true
   }
-  if(a.phase==='delivered'){
-   if(!pro)change('finish','Valider la réalisation')
-   return true
-  }
-  if(a.phase==='assigned'){
-   if(pro)change('deliver','Signaler la réalisation')
-   else if(!api)change('deliver','Simuler la livraison')
-   return true
-  }
+  if(a.phase==='delivered'||a.phase==='assigned')return true
   if(!pro&&a.shortlisted)change('assign','Confier la mission')
   return false
  }
@@ -519,6 +622,7 @@ export function mount(root, countries, api) {
    status.textContent=''
    if(!api){
     add(body,'p','Essais avec des données fictives','context')
+    action(body,'Suivre une mission',()=>thread(pilot,pilotCandidate,true))
     action(body,'Tester la notation',()=>$('#testReview').click(),'back')
     action(body,'Comparer deux candidatures',()=>panel(demoMission))
     action(body,'Tester une candidature',()=>panel(demoService),'back')
@@ -543,6 +647,8 @@ export function mount(root, countries, api) {
  if(api&&/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requested||''))gallery(requested)
 
  if(!api){
+  $('#tryThread').hidden=false
+  $('#tryThread').onclick=()=>thread(pilot,pilotCandidate,true)
   const finished={...demoMission,id:'completed',accepting:false}
   synthetic.set('completed',[{...examples[0],phase:'done',shortlisted:true}])
   const test=()=>panel(finished)

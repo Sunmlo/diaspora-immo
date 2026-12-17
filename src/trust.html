@@ -111,6 +111,18 @@
 #trust .fullphoto{width:100%;margin-bottom:12px;border-radius:12px}
 #trust button:disabled{opacity:.55}
 #trust #testReview{padding:12px;color:#006449}
+
+#trust #tryThread{color:#006449;padding:12px}
+#trust dialog .stream{padding:10px 0;margin:6px 0;max-height:32dvh;overflow:auto;overscroll-behavior:contain}
+#trust .stream article{width:88%;padding:10px 14px;border-radius:16px;margin-bottom:8px;overflow-wrap:anywhere;white-space:pre-wrap;font-size:15px}
+#trust .stream small{display:block;font-size:12px;margin-bottom:4px}
+#trust .stream .sent{background:#d7fae6;margin-left:auto;border-bottom-right-radius:4px}
+#trust .stream .received{background:#f0f4f2;border-bottom-left-radius:4px}
+#trust .stream .document{width:100%;border:1px solid #96daba;background:#f6fff9}
+#trust .decide{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#trust .stream + .btn{margin-top:0}
+#trust dialog .stream ~ label{margin:12px 0 2px}
+#trust dialog .tile{white-space:pre-wrap}
 </style>
 <div id="trust">
 <header class="wrap row"><a class="brand" href="/trust">Sokilé <span>Trust</span></a><button id="work">Proposer mes services</button><button id="mine" aria-label="Mon espace"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21q0-7 8-7t8 7"/></svg><span>Mon espace</span></button></header>
@@ -118,6 +130,6 @@
 <form role="search" class="search"><input aria-label="Rechercher un service" id="query" type="search" placeholder="Suivi de chantier, récolte…" maxlength="90"><button id="go" aria-label="Rechercher"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg></button></form></div></div>
 <div class="wrap deck"><div id="sectors"></div></div>
 <section class="wrap sub"><div class="row"><h2 id="matches" aria-live="polite">Accès rapide</h2><button id="need">+ Autre demande</button></div><div id="quick"></div></section>
-<footer class="wrap row"><button id="testReview" hidden>Tester la notation</button><button id="demo" hidden>Comparer des profils fictifs</button><span id="pilot">Pilote privé · Aucun paiement</span><a href="/">Sokilé Immobilier</a></footer>
+<footer class="wrap row"><button id="tryThread" hidden>Suivre une mission</button><button id="testReview" hidden>Tester la notation</button><button id="demo" hidden>Comparer des profils fictifs</button><span id="pilot">Pilote privé · Aucun paiement</span><a href="/">Sokilé Immobilier</a></footer>
 <dialog aria-labelledby="title"><div class="row"><span class="tag">Sokilé Trust</span><button id="close" aria-label="Fermer">Fermer ×</button></div><h2 id="title"></h2><div id="body"></div><p role="status" class="status"></p></dialog>
 </div>
