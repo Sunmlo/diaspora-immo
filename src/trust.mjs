@@ -34,6 +34,7 @@ export function mount(root, countries, api) {
  let epoch=0
  function open(title){
    epoch++
+   $('.tag').textContent='Sokilé Trust'
    $('#title').textContent=title
    body.replaceChildren()
    status.textContent=''
@@ -47,37 +48,93 @@ export function mount(root, countries, api) {
   $('.brand').href='#trust'
   $('a[href="/"]').href='https://www.sokile.com/'
  }
+ const names=['Agriculture','Commerce','Chantier','Immobilier','Élevage','Restauration','Hôtellerie','Transport','Livraison','Industrie','Bureaux','Démarches','Vérification','Achats','Études','Salons','Autre']
+ const tasks=['Suivre une récolte','Contrôler un stock','Suivre un chantier','Visiter un logement','Compter le bétail','Tester un restaurant','Inspecter un hôtel','Vérifier un véhicule','Réceptionner un colis','Contrôler une production','Équiper un bureau','Déposer un dossier','Vérifier un fournisseur','Comparer des devis','Étudier un marché','Me représenter à un salon','Décrire une autre mission']
+ const aliases=['ferme champ plantation irrigation culture parcelle agricole','boutique inventaire magasin marchandises','travaux maison construction maconnerie','appartement maison location terrain visite','poules volaille bovins cheptel','cuisine client mystere','tourisme chambre','auto voiture moto','livraison logistique depot conteneur','usine atelier','entreprise','administratif papiers','societe entreprise adresse','prix achat','sondage enquete','rendez vous reunion','']
+ const paths=[
+ 'M12 21V10Q3 10 3 3q9 0 9 7m0 6q0-10 10-10 0 10-10 10M5 21h14',
+ 'M4 11v10h16V11M2 9l2-6h16l2 6q-2 5-7 1-3 4-6 0-5 4-7-1M9 21v-6h6v6',
+ 'M3 16a9 9 0 0 1 6-10m6 0a9 9 0 0 1 6 10M9 12V4h6v8M2 16h20v4H2Z',
+ 'M2 11l10-9 10 9M5 9v12h14V9M10 21v-7h4v7',
+ 'M6 8Q1 8 2 3l6 3h8l6-3q1 5-4 5l-2 11q-4 5-8 0ZM9 11v1m6-1v1M8 16h8',
+ 'M4 3v6q3 4 6 0V3M7 3v18m12 0V3q-5 2-5 11h5',
+ 'M3 20V5m0 12h18v3m0-3v-6h-9v6M6 10h3v3H6Z',
+ 'M2 17v-6l3-7h14l3 7v6H2Zm2 0v3m16-3v3M3 10h18M6 14h1m10 0h1',
+ 'M2 7l10-5 10 5v10l-10 5-10-5ZM2 7l10 5 10-5m-10 5v10M7 5l10 5',
+ 'M2 21V4h4l1 9 7-5v5l8-5v13ZM6 17h1m4 0h1m4 0h1',
+ 'M2 7h20v14H2ZM8 7V3h8v4M2 13h20m-10-1v3',
+ 'M5 2h10l4 4v16H5ZM9 10h6m-6 4h6m-6 4h3',
+ 'M12 2l9 4v5q0 7-9 11-9-4-9-11V6ZM8 12l3 3 5-6',
+ 'M4 8h16l1 13H3ZM8 10V6a4 4 0 0 1 8 0v4',
+ 'M3 3v18h18M7 17v-5m6 5V7m6 10V4',
+ 'M2 4h20v13H10l-6 4v-4H2ZM6 9h12m-12 4h7',
+ 'M12 4v16M4 12h16','M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4ZM14 14h6v6h-6Z']
+ const icon=i=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[i]+'"/></svg>'
+ const top=[0,2,1,3,8,7,11]
  function cards(expanded){
   const grid=$('#sectors')
   grid.replaceChildren()
-  sectors.slice(0,expanded?17:4).forEach(([name,desc],i)=>{
-    const b=document.createElement('button')
-    b.className='tile'
-    b.innerHTML=`<span class="tag">${String(i+1).padStart(2,'0')} &nbsp;</span><strong>${name}</strong><small>${desc}</small>`
-    b.onclick=()=>form(false,i)
-    grid.append(b)
-  })
-  $('#all').textContent=expanded?'Réduire ↑':'Voir les 17 catégories ↓'
-  $('#all').setAttribute('aria-expanded',String(expanded))
-  $('#all').onclick=()=>cards(!expanded)
+  const order=expanded?[...top,...names.map((_,i)=>i).filter(i=>!top.includes(i))]:top
+  for(const i of [...order,17]){
+   const b=document.createElement('button')
+   b.className='choice'
+   b.innerHTML='<span class="badge">'+icon(i)+'</span>'+(i===17?(expanded?'Réduire':'Tout voir'):names[i])
+   if(i===17){
+    b.id='all'
+    b.setAttribute('aria-expanded',String(expanded))
+    b.onclick=()=>{cards(!expanded);if(expanded)grid.scrollIntoView({block:'center'})}
+   }else b.onclick=()=>form(false,i)
+   grid.append(b)
+  }
  }
  cards(false)
- function form(pro,index){
+ const query=$('#query')
+ function results(){
+  const norm=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+  const terms=norm(query.value).split(/[^a-z0-9]+/).filter(t=>t.length>2&&!['les','des','une','pour','mon','mes','sur','avec','faire'].includes(t))
+  const list=terms.length?tasks.map((_,i)=>i).filter(i=>{
+   const words=norm([...sectors[i],tasks[i],aliases[i],names[i]].join(' '))
+   return terms.every(t=>words.includes(t.replace(/s$/,'')))
+  }):[2,0,1,3,8,12]
+  $('#matches').textContent=terms.length?(list.length?'Services trouvés':'Autre service'):'Accès rapide'
+  const quick=$('#quick')
+  quick.replaceChildren()
+  for(const i of list.length?list:[16]){
+   const b=document.createElement('button')
+   b.innerHTML=icon(i)+tasks[i]+'<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>'
+   b.onclick=()=>form(false,i,i===16?query.value:sectors[i][1])
+   quick.append(b)
+  }
+  return list
+ }
+ query.oninput=results
+ results()
+ $('.search').onsubmit=e=>{
+  e.preventDefault()
+  const list=results()
+  if(!query.value.trim())return form(false)
+  if(list.length<=1)return form(false,list[0]??16,list.length&&query.value.length<20?sectors[list[0]][1]:query.value)
+  query.blur()
+  $('#matches').scrollIntoView({block:'center'})
+ }
+ function form(pro,index,prefill=''){
   open(pro?'Proposer mes services':'Confier une mission')
-  body.innerHTML=`<form>
+  body.innerHTML=`<form novalidate>
+  <div class="steps"><div></div></div><div class="part">
   <label>Secteur<select name="sector" required><option value="">Choisir un secteur</option>${options(sectors.map(s=>s[0]))}</select></label>
   <div class="pair"><label>Pays d’intervention<select required name="country"><option value="">Choisir</option>${options(countries)}</select></label>
   <label>Ville ou commune<input name="city" required maxlength="80" pattern=".*[^ ].*" placeholder="Ex. Mbour"></label></div>
-  <label>${pro?'Disponibilité':'Fréquence'}<select name="frequency">${options(['Ponctuelle','Récurrente','Longue durée'])}</select></label>
+  </div><div class="part"><label>${pro?'Disponibilité':'Fréquence'}<select name="frequency">${options(['Ponctuelle','Récurrente','Longue durée'])}</select></label>
   <label>${pro?'Compétences, expérience et disponibilités':'Instructions, dates et compte rendu attendu'}<textarea rows="4" name="details" minlength="20" maxlength="1600" required placeholder="${pro?'Ex. Technicienne agricole, disponible le samedi…':'Ex. Deux visites par mois et un relevé des quantités…'}"></textarea></label>
-  <div class="pair"><label>Prix client par intervention<input name="price" inputmode="decimal" maxlength="12" required placeholder="Ex. 100"></label>
+  </div><div class="part"><div class="pair"><label>Prix client par intervention<input name="price" inputmode="decimal" maxlength="12" required placeholder="Ex. 100"></label>
   <label>Devise<select name="unit"><option>EUR</option><option id="local" disabled>FCFA</option></select></label></div>
   <div class="quote" aria-live="polite"></div>
   <small>Ne saisissez ni coordonnées, ni adresse exacte, ni document personnel. ${api?'Votre demande sera liée à votre compte Sokilé pour examen.':'Utilisez des données fictives.'}</small>
-  <div class="actions"><button class="btn">Vérifier le montant →</button></div></form>
+  </div><div class="actions"><button type="button" id="prev">Retour</button><button class="btn">Continuer</button></div></form>
   <div class="review" hidden><p class="summary"></p><div class="quote"></div><small>Ce récapitulatif ne vaut ni commande ni engagement de paiement.</small>
   <div class="actions"><button class="btn" id="confirm">${api?'Déposer ma demande':'Simuler le dépôt'}</button><button id="edit">Modifier</button></div></div>`
-  const f=$('form')
+  const f=$('#body form')
+  f.elements.details.value=prefill
   if(index!=null) f.elements.sector.selectedIndex=index+1
   const review=$('.review'), quote=f.querySelector('.quote')
   function refresh(){
@@ -92,18 +149,40 @@ export function mount(root, countries, api) {
     return null
    }
    const fmt=v=>(v/amount.scale).toLocaleString('fr-FR',{minimumFractionDigits:unit==='EUR'?2:0})+' '+(unit==='EUR'?'€':unit)
-   quote.innerHTML=[['Prix client',amount.total],['Commission simulée · 20 %',amount.fee],['Part du prestataire',amount.net]].map(([label,v])=>`<div class="row"><span>${label}</span><b>${fmt(v)}</b></div>`).join('')+'<small>Par intervention, avant frais de paiement, change et fiscalité. Tarif expérimental.</small>'
+   quote.innerHTML=[['Prix client',amount.total],['Commission simulée · 20 %',amount.fee],['Part du prestataire',amount.net]].map(([label,v])=>`<div class="row"><span>${label}</span><b>${fmt(v)}</b></div>`).join('')+'<small>Simulation sans paiement · Hors frais et fiscalité.</small>'
    return (amount.total/amount.scale)+' '+unit
   }
   f.oninput=refresh
   f.onchange=refresh
   refresh()
   const heading=$('#title').textContent
-  $('#edit').onclick=()=>{review.hidden=true;f.hidden=false;$('#title').textContent=heading;status.textContent='';dialog.scrollTop=0}
+  let step=0
+  const parts=[...f.querySelectorAll('.part')]
+  function show(n){
+   step=n
+   review.hidden=true
+   f.hidden=false
+   parts.forEach((part,i)=>part.hidden=i!==n)
+   $('#prev').hidden=n===0
+   $('.tag').textContent='Étape '+(n+1)+' sur 3'
+   $('.steps div').style.width=((n+1)*100/3)+'%'
+   $('#title').textContent=[pro?'Votre activité':'Service et lieu',pro?'Votre expérience':'Votre mission',pro?'Votre tarif':'Votre budget'][n]
+   f.querySelector('.btn').textContent=n===2?'Vérifier ma demande':'Continuer'
+   status.textContent=''
+   dialog.scrollTop=0
+  }
+  show(0)
+  $('#prev').onclick=()=>show(step-1)
+  $('#edit').onclick=()=>show(2)
   let pending
   f.onsubmit=e=>{
    e.preventDefault()
-   const run=epoch
+   for(const field of parts[step].querySelectorAll('input,select,textarea'))if(!field.reportValidity())return
+   if(!f.elements.city.value.trim()){status.textContent='Indiquez une ville.';return}
+   if(step===0)return show(1)
+   if(f.elements.details.value.trim().length<20){status.textContent='Précisez votre demande en 20 caractères minimum.';return}
+   if(step===1)return show(2)
+   $('.tag').textContent='Sokilé Trust'
    const data=Object.fromEntries([...new FormData(f)].map(([k,v])=>[k,v.trim()]))
    data.kind=pro?'service':'mission'
    if(!data.city||data.details.length<20){status.textContent='Précisez la ville et ajoutez au moins 20 caractères de description.';return}
@@ -154,7 +233,7 @@ export function mount(root, countries, api) {
    }
   }catch(error){if(run===epoch)status.textContent=error.message}
  }
- $('#need').onclick=()=>form(false)
+ $('#need').onclick=()=>form(false,16,query.value)
  $('#work').onclick=()=>form(true)
  $('#mine').onclick=mine
 }
