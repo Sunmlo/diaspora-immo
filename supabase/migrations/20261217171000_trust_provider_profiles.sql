@@ -37,6 +37,15 @@ revoke all on function public.trust_provider_stamp() from public,anon,authentica
 create trigger trust_provider_update before update on public.trust_provider_profiles
   for each row execute function public.trust_provider_stamp();
 
+-- Friday 18 December 2026, 00:00 in Europe/Paris. Only the wait time is public.
+create function public.trust_registration_delay() returns integer
+language sql stable security invoker set search_path='' as $$
+  select greatest(0,ceil(extract(epoch from
+    (timestamptz '2026-12-17 23:00:00+00' - statement_timestamp()))))::integer
+$$;
+revoke all on function public.trust_registration_delay() from public,anon,authenticated;
+grant execute on function public.trust_registration_delay() to anon,authenticated;
+
 alter table public.trust_provider_profiles enable row level security;
 revoke all on public.trust_provider_profiles from public,anon,authenticated;
 -- PostgREST merge-duplicates includes the natural key in SET even if unchanged.
@@ -48,8 +57,8 @@ grant select, delete,
 create policy trust_provider_read on public.trust_provider_profiles for select to authenticated
   using (owner_id=(select auth.uid()));
 create policy trust_provider_create on public.trust_provider_profiles for insert to authenticated
-  with check (owner_id=(select auth.uid()));
+  with check (owner_id=(select auth.uid()) and (select public.trust_registration_delay())=0);
 create policy trust_provider_modify on public.trust_provider_profiles for update to authenticated
-  using (owner_id=(select auth.uid())) with check (owner_id=(select auth.uid()));
+  using (owner_id=(select auth.uid())) with check (owner_id=(select auth.uid()) and (select public.trust_registration_delay())=0);
 create policy trust_provider_remove on public.trust_provider_profiles for delete to authenticated
   using (owner_id=(select auth.uid()));

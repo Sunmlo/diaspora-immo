@@ -20,8 +20,8 @@
     }
   ],
   "rewrites": [
-    { "source": "/trust/prestataire", "destination": "/index.html" },
-    { "source": "/trust/prestataire/", "destination": "/index.html" },
+    { "source": "/trust/prestataire", "destination": "/trust/prestataire/index.html" },
+    { "source": "/trust/prestataire/", "destination": "/trust/prestataire/index.html" },
     { "source": "/sejours", "destination": "/sejours/index.html" },
     { "source": "/sejours/", "destination": "/sejours/index.html" },
     {
