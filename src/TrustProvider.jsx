@@ -44,6 +44,7 @@ function initial(profile) {
   const values = Object.fromEntries(outputKeys.map(k=>[k,String(profile?.[k]??'')]))
   const [amount,unit] = values.price.split(' ')
   return {...values, price:amount, unit:unit || localUnit(values.country) || '',
+    payout_preference:profile?.payout_preference??null,
     provider_type:profile?.provider_type==='company'?'company':'individual',
     contact_name:profile?.contact_name||'',contact_role:profile?.contact_role||'',
     authorized_representative:profile?.authorized_representative===true,photo_jpeg:profile?.photo_jpeg||null}
@@ -60,7 +61,7 @@ function payload(form) {
   const company=form.provider_type==='company'
   return {...data,provider_type:form.provider_type,contact_name:company?form.contact_name.trim():null,
     contact_role:company?form.contact_role.trim():null,authorized_representative:company&&form.authorized_representative,
-    photo_jpeg:form.photo_jpeg}
+    photo_jpeg:form.photo_jpeg,payout_preference:form.payout_preference}
 }
 function validate(form,keys) {
   const errors={}
@@ -94,7 +95,35 @@ function Lock(){
   </svg>
 }
 
-function Summary({form,editPhoto}){
+const payoutMethods=[
+  ['mobile_money','Mobile Money','Sur un portefeuille lié à votre téléphone.',
+    'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM10 5h4M11 19h2'],
+  ['bank_transfer','Virement bancaire','Sur votre compte bancaire.',
+    'M2 9l10-6 10 6H2Zm3 3v6m4.7-6v6m4.6-6v6m4.7-6v6M3 21h18'],
+  ['cash_pickup','Retrait en espèces','En personne dans un point de retrait partenaire.',
+    'M2 5h20v14H2zM2 9q4 0 4-4M18 5q0 4 4 4M2 15q4 0 4 4M18 19q0-4 4-4M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0']
+]
+
+function PayoutChoice({value,onChange}){
+  return <fieldset className="stp-payout" aria-describedby="stp-payout-note">
+    <legend>Comment souhaitez-vous recevoir vos gains ?</legend>
+    <small id="stp-payout-note">Choix facultatif et privé. Les versements ne sont pas encore activés. Les options dépendront du pays.</small>
+    {payoutMethods.map(([id,label,description,path])=>
+      <label key={id} className={value===id?'chosen':''}>
+        <svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+          <path d={path}/>
+        </svg>
+        <span>{label}<small>{description}</small></span>
+        <input type="radio" name="payout_preference" value={id} checked={value===id} onChange={()=>onChange(id)}/>
+      </label>)}
+    <label className="stp-later">
+      <span>Je choisirai plus tard</span>
+      <input type="radio" name="payout_preference" value="" checked={value===null} onChange={()=>onChange(null)}/>
+    </label>
+  </fieldset>
+}
+
+function Summary({form,editPhoto,editPreference}){
   const company=form.provider_type==='company'
   const money=pricing(form)
   return <>
@@ -113,7 +142,18 @@ function Summary({form,editPhoto}){
       <div key={key}><dt>{fieldInfo(key,company)[0]}</dt>
         <dd>{key==='price'&&money ? formatMoney(money.total,form.unit) : form[key]}</dd>
       </div>
-    )}</dl>
+    )}
+      <div>
+        <dt>Mode de versement souhaité</dt>
+        <dd>
+          {payoutMethods.find(([id])=>id===form.payout_preference)?.[1]||'À choisir plus tard'}
+          <small>Choix privé · Versements non activés</small>
+          {editPreference&&<button type="button" className="stp-photo-link" onClick={editPreference}>
+            {form.payout_preference?'Modifier mon choix':'Choisir mon mode de versement'}
+          </button>}
+        </dd>
+      </div>
+    </dl>
   </>
 }
 
@@ -122,13 +162,14 @@ function ProfilePrivacy({privacyUrl}){
     <summary>Qui peut voir mon profil ?</summary>
     <p>Les champs demandés servent à créer votre fiche de prestataire sur votre compte Sokilé. Elle ne paraît pas dans l’annuaire. Seule votre candidature volontaire transmet vos informations professionnelles au client concerné.</p>
     <p>La photo ou le logo est facultatif. Seule la version recadrée et compressée est enregistrée avec le profil. Pour une entreprise, le nom et la fonction de la personne qui la représente restent privés.</p>
+    <p>Votre préférence de versement reste privée. Elle ne figure pas dans les candidatures. Aucun compte bancaire n’est nécessaire pour vous inscrire.</p>
     <p>Vous pouvez modifier ou supprimer cette fiche à tout moment. Elle est liée à votre compte et sera aussi supprimée si ce compte est supprimé.</p>
     <p>Si vous activez les notifications, Sokilé enregistre l’abonnement de cet appareil pour les demandes correspondant à votre activité et à votre ville. Vous pouvez les désactiver dans votre profil.</p>
     <p>Pour vos droits et les conditions de traitement, consultez la <a href={privacyUrl} target="_blank" rel="noopener noreferrer">politique de confidentialité</a> ou écrivez à <a href="mailto:contact@sokile.com">contact@sokile.com</a>.</p>
   </details>
 }
 
-function Editor({rpc,loadProfile,saveProfile,savePhoto,deleteProfile,privacyUrl}) {
+function Editor({rpc,loadProfile,saveProfile,savePhoto,savePreference,deleteProfile,privacyUrl}) {
   const [profile,setProfile]=useState(null)
   const [form,setForm]=useState(()=>initial(null))
   const [mode,setMode]=useState('loading')
@@ -198,6 +239,18 @@ function Editor({rpc,loadProfile,saveProfile,savePhoto,deleteProfile,privacyUrl}
       setError(failure(err,'Modification impossible. Réessayez.'))
     }finally{setWorking(false)}
   }
+  async function persistPreference(){
+    if(working||form.payout_preference===(profile.payout_preference??null))return
+    setWorking(true);setError('')
+    try{
+      const row=await savePreference(form.payout_preference)
+      if(!row||row.payout_preference!==form.payout_preference)throw Error()
+      setProfile(row);setForm(initial(row));goto('view')
+      setNotice(row.payout_preference?'Votre préférence de versement a été enregistrée.':'Votre préférence de versement a été retirée.')
+    }catch(err){
+      setError(failure(err,'Enregistrement impossible. Vérifiez votre connexion et réessayez.'))
+    }finally{setWorking(false)}
+  }
   async function submit(event){
     event.preventDefault()
     if(working||event.currentTarget.querySelector('dialog[open]'))return
@@ -218,7 +271,7 @@ function Editor({rpc,loadProfile,saveProfile,savePhoto,deleteProfile,privacyUrl}
     setWorking(true);setError('')
     try{
       const saved=await saveProfile(data)
-      if(!saved)throw new Error()
+      if(!saved||(saved.payout_preference??null)!==data.payout_preference)throw new Error()
       setProfile(saved);setForm(initial(saved));goto('view')
       setNotice('Votre profil privé a été enregistré.')
     }catch(err){
@@ -267,7 +320,7 @@ function Editor({rpc,loadProfile,saveProfile,savePhoto,deleteProfile,privacyUrl}
     {mode==='edit'&&<div className="stp-track" aria-hidden="true">
       {steps.map(([name],i)=><span className={i<=step?'stp-filled':''} key={name}/>)}
     </div>}
-    <h1 id="stp-title" tabIndex="-1" ref={title}>{heading[mode]}</h1>
+    <h1 id="stp-title" tabIndex="-1" ref={title}>{mode==='payout'?'Mes versements':heading[mode]}</h1>
     {notice&&<p role="status" className="stp-notice">{notice}</p>}
     {mode==='failed'&&<>
       <button type="button" className="stp-primary" onClick={()=>{goto('loading');setAttempt(attempt+1)}}>Réessayer</button>
@@ -278,12 +331,22 @@ function Editor({rpc,loadProfile,saveProfile,savePhoto,deleteProfile,privacyUrl}
     </>}
     {mode==='view'&&<>
       {rpc&&<TrustOpportunities rpc={rpc} profile={profile}/>}
-      <Summary form={form} editPhoto={()=>{setForm(initial(profile));goto('photo')}}/>
+      <Summary form={form} editPhoto={()=>{setForm(initial(profile));goto('photo')}}
+        editPreference={()=>{setForm(initial(profile));goto('payout')}}/>
       <div className="stp-actions">
         <button className="stp-primary" type="button" onClick={restart}>Modifier mon profil</button>
         <button className="stp-erase" type="button" onClick={()=>goto('delete')}>Supprimer mon profil</button>
       </div>
     </>}
+    {mode==='payout'&&<fieldset disabled={working}>
+      <PayoutChoice value={form.payout_preference} onChange={value=>change('payout_preference',value)}/>
+      <div className="stp-actions">
+        <button type="button" className="stp-secondary" onClick={()=>{setForm(initial(profile));goto('view')}}>Annuler</button>
+        <button type="button" className="stp-primary" disabled={form.payout_preference===(profile.payout_preference??null)} onClick={persistPreference}>
+          {working?'Enregistrement…':'Enregistrer mon choix'}
+        </button>
+      </div>
+    </fieldset>}
     {mode==='photo'&&<fieldset disabled={working}>
       <PhotoPicker value={form.photo_jpeg} logo={company} onChange={value=>change('photo_jpeg',value)}/>
       <div className="stp-actions">
@@ -331,6 +394,7 @@ function Editor({rpc,loadProfile,saveProfile,savePhoto,deleteProfile,privacyUrl}
           {errors.authorization&&<p role="alert" className="stp-error" id="stp-mandate-error">{errors.authorization}</p>}
         </>}
         {step===2&&<p className="stp-help">Le tarif sert de repère. Le montant et les frais sont à convenir avant chaque intervention.</p>}
+        {step===2&&<PayoutChoice value={form.payout_preference} onChange={value=>change('payout_preference',value)}/>}
         {step===3&&<>
           <Summary form={form}/>
           <ProfilePrivacy privacyUrl={privacyUrl}/>
@@ -349,7 +413,7 @@ function Editor({rpc,loadProfile,saveProfile,savePhoto,deleteProfile,privacyUrl}
   </section>
 }
 
-export function TrustProvider({rpc,clientOpen=false,user,openAuth,loadProfile,saveProfile,savePhoto,deleteProfile,logout,privacyUrl}){
+export function TrustProvider({rpc,clientOpen=false,user,openAuth,loadProfile,saveProfile,savePhoto,savePreference,deleteProfile,logout,privacyUrl}){
   const clientMode=clientOpen&&new URLSearchParams(location.search).get('demande')==='1'
   const client=(op,payload={})=>rpc('client',{op,payload})
   return <div className="stp-page">
@@ -364,7 +428,7 @@ export function TrustProvider({rpc,clientOpen=false,user,openAuth,loadProfile,sa
     </nav>}
     <main className="stp-stage">
       {user&&clientMode?<TrustClient client={client} back={()=>location.assign('/trust/prestataire')} {...{countries,sectors}}/>:
-       user?<Editor key={user.id||user.email} {...{rpc,loadProfile,saveProfile,savePhoto,deleteProfile,privacyUrl}}/>:
+       user?<Editor key={user.id||user.email} {...{rpc,loadProfile,saveProfile,savePhoto,savePreference,deleteProfile,privacyUrl}}/>:
       <section className="stp-card stp-intro">
         <div className="stp-image" aria-hidden="true"/>
         <div className="stp-welcome">
@@ -375,7 +439,7 @@ export function TrustProvider({rpc,clientOpen=false,user,openAuth,loadProfile,sa
             <button type="button" className="stp-primary" onClick={()=>openAuth('signup')}>Créer un compte gratuit</button>
             <button type="button" className="stp-secondary" onClick={()=>openAuth('login')}>Se connecter</button>
           </div>
-          <small>{clientMode?'Aucun paiement ni réservation à cette étape.':'Inscription gratuite, sans garantie de mission.'}</small>
+          <small>{clientMode?'Aucun paiement ni réservation à cette étape.':'Inscription gratuite, sans compte bancaire requis et sans garantie de mission.'}</small>
         </div>
       </section>}
     </main>

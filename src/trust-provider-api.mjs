@@ -1,4 +1,9 @@
 const fields=['alias','sector','country','city','training','languages','mobility','tools','details','frequency','price']
+function preference(value){
+ if(value!==null&&!['mobile_money','bank_transfer','cash_pickup'].includes(value))
+  throw Error('Vérifiez les champs du mode de versement.')
+ return value
+}
 function photo(value){
  if(value===null)return null
  if(typeof value!=='string'||value.length>196608||!value.startsWith('/9j/')||value.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(value))
@@ -21,6 +26,7 @@ function details(data,id){
    contact_name:company?data.contact_name.trim():null,contact_role:company?data.contact_role.trim():null})
  }
  if(Object.hasOwn(data,'photo_jpeg'))payload.photo_jpeg=photo(data.photo_jpeg)
+ if(Object.hasOwn(data,'payout_preference'))payload.payout_preference=preference(data.payout_preference)
  return payload
 }
 export function providerApi({url,key,session,signal}){
@@ -35,7 +41,7 @@ export function providerApi({url,key,session,signal}){
   if(method!=='GET')headers.Prefer=(save?'resolution=merge-duplicates,':'')+'return=representation'
   if(save||method==='PATCH'){
    headers['Content-Type']='application/json'
-   body=JSON.stringify(save?details(data,current.id):{photo_jpeg:photo(data)})
+   body=JSON.stringify(save?details(data,current.id):data)
   }
   let res,rows
   try{
@@ -71,5 +77,10 @@ export function providerApi({url,key,session,signal}){
    return data
   }finally{clearTimeout(timer);signal.removeEventListener('abort',abort)}
  }
- return {rpc,loadProfile:()=>request('GET'),saveProfile:data=>request('POST',data),savePhoto:value=>request('PATCH',value),deleteProfile:()=>request('DELETE')}
+ return {
+  rpc,loadProfile:()=>request('GET'),saveProfile:data=>request('POST',data),
+  savePhoto:async value=>request('PATCH',{photo_jpeg:photo(value)}),
+  savePreference:async value=>request('PATCH',{payout_preference:preference(value)}),
+  deleteProfile:()=>request('DELETE')
+ }
 }

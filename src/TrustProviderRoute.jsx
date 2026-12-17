@@ -119,6 +119,7 @@ export function TrustProviderRoute({user,openAuth,logout,url,publicKey}){
  return <TrustProvider key={user?.id||'guest'} user={user} openAuth={openAuth}
    rpc={rpc} clientOpen={clientOpen} logout={exit} privacyUrl="/confidentialites.html"
    loadProfile={()=>connection.current.loadProfile()} saveProfile={data=>connection.current.saveProfile(data)}
+   savePreference={value=>connection.current.savePreference(value)}
    savePhoto={value=>connection.current.savePhoto(value)} deleteProfile={async()=>{
     const result=await connection.current.deleteProfile()
     disablePhone(async()=>true).catch(()=>{})

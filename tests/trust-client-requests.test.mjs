@@ -55,6 +55,12 @@ for(const pilot of [false,true])test('Trust client request, targeted notificatio
   // A client cannot be alerted on their own request. Only 2 and 4 have matching experience.
   await profile(1,'Contrôle qualité')
   await profile(2,candidate.training)
+  // Only the provider sees the optional preference, even after applying for a job.
+  const payout=method=>value('update public.trust_provider_profiles set payout_preference=$1 returning payout_preference',[method])
+  assert.equal(await value('select payout_preference from public.trust_provider_profiles'),null)
+  for(const method of ['bank_transfer','cash_pickup',null,'mobile_money'])assert.equal(await payout(method),method)
+  await assert.rejects(payout('custom'),e=>e.code==='23514')
+  assert.equal(await value('select payout_preference from public.trust_provider_profiles'),'mobile_money')
   assert.equal(await value("select public.trust_phone('enable',$1)",[phone]),true)
   await profile(3,'Contrôle des produits')
   await profile(4,'CONTROLE QUALITE des fruits')
@@ -121,6 +127,8 @@ for(const pilot of [false,true])test('Trust client request, targeted notificatio
   await assert.rejects(client('close',{id,owner_id:account(1)}),/unavailable/)
   await login(1)
   const [submitted]=await client()
+  assert.equal(await value('select payout_preference from public.trust_provider_profiles'),null)
+  assert.equal((await db.query('update public.trust_provider_profiles set payout_preference=$1 where owner_id=$2 returning *',['cash_pickup',account(2)])).rows.length,0)
   assert.deepEqual(submitted,{...created,candidates:[candidate]})
   assert.doesNotMatch(JSON.stringify(submitted),/privée|contact_|photo_jpeg|owner_id|authorized_representative|endpoint/)
   const [closed]=await client('close',{id})
