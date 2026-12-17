@@ -345,7 +345,7 @@ export function mount(root, countries, api) {
    }catch{if(epoch===run)status.textContent='Photo illisible. Essayez un JPEG ou PNG de moins de 20 Mo.'}
    finally{busy=false;picker.disabled=false;send.disabled=!score;render()}
   }
-  add(body,'small','Seule la moyenne et le nombre d’avis figurent sur la candidature. Commentaire et photos restent entre vous et le prestataire. Évitez les visages et les documents privés.')
+  add(body,'small','Seule la moyenne et le nombre d’avis figurent sur la candidature. Commentaire privé. Après votre avis, vous pourrez autoriser chaque photo séparément dans le portfolio. Évitez les visages et les documents privés.')
   const controls=add(body,'div','','actions')
   action(controls,'Retour',back,'back')
   action(controls,api?'Envoyer mon avis':'Simuler l’envoi',async()=>{
@@ -359,9 +359,78 @@ export function mount(root, countries, api) {
   const send=controls.lastChild
   send.disabled=true
  }
+ const demoVisibility=new Map()
+ async function sharing(job,svc,slot,visible){
+  if(api)return api({job,svc,slot,visible},'access')
+  const key=JSON.stringify([job,svc])
+  const selected=demoVisibility.get(key)||new Set()
+  if(slot!==undefined){
+   if(visible)selected.add(slot)
+   else selected.delete(slot)
+   demoVisibility.set(key,selected)
+  }
+  return [...selected]
+ }
+ async function gallery(svc,back,offset=0){
+  open('Portfolio')
+  const run=epoch
+  $('.tag').textContent=api?'Réalisations publiques':'Simulation · Portfolio'
+  if(back)action(body,'Retour',back,'back')
+  status.textContent='Chargement…'
+  try{
+   const pics=api?await api({svc,skip_count:offset},'gallery'):
+    [...synthetic].flatMap(([job,rows])=>[...(demoVisibility.get(JSON.stringify([job,svc]))||[])].map(i=>rows.find(x=>x.id===svc)?.photos?.[i]).filter(Boolean)).slice(offset,offset+6)
+   if(run!==epoch)return
+   status.textContent=''
+   if(api&&pics.length)action(body,'Copier le lien public',async()=>{
+    const link=new URL('/trust',location.origin)
+    link.searchParams.set('portfolio',svc)
+    try{await navigator.clipboard.writeText(link.href);status.textContent='Lien copié.'}
+    catch{status.textContent=link.href}
+   },'back')
+   if(!pics.length)add(body,'p',offset?'Fin des réalisations.':'Aucune photo publique pour le moment.','tile')
+   for(const v of pics)photo(body,v).className='fullphoto'
+   if(offset)action(body,'Précédentes',()=>gallery(svc,back,offset-6),'back')
+   if(pics.length===6)action(body,'Suivantes',()=>gallery(svc,back,offset+6),'back')
+  }catch{if(run===epoch)status.textContent='Portfolio indisponible.'}
+ }
+ async function managePhotos(r,a,pro){
+  const job=pro?a.id:r.id,svc=pro?r.id:a.id
+  const back=()=>managePhotos(r,a,pro)
+  const run=epoch
+  const [pics,slots]=await Promise.all([match(r,'photos',a.id),sharing(job,svc)])
+  if(run!==epoch)return
+  open('Photos de la réalisation')
+  $('.tag').textContent=api?'Visibilité des photos':'Simulation · Aucun envoi'
+  action(body,'Retour',()=>panel(r),'back')
+  for(const [i,v] of pics.entries()){
+   const box=add(body,'article','','tile')
+   photo(box,v).className='fullphoto'
+   const shared=slots.includes(i)
+   add(box,'b',shared?'Publique dans le portfolio':'Privée · Client et prestataire')
+   if(pro)continue
+   const save=async()=>{
+    const active=epoch
+    await sharing(job,svc,i,!shared)
+    if(active===epoch)await back()
+   }
+   if(shared)action(box,'Retirer du portfolio',save,'back')
+   else action(box,'Autoriser la publication',()=>{
+    open('Rendre cette photo publique ?')
+    $('.tag').textContent=api?'Portfolio du prestataire':'Simulation · Aucun envoi'
+    photo(body,v).className='fullphoto'
+    add(body,'p','Toute personne ayant accès au portfolio pourra voir et copier cette photo. Votre commentaire reste privé.')
+    add(body,'p','Vérifiez vos droits et l’absence de visages, adresses ou documents privés. Vous pourrez retirer la photo, sans effacer les copies déjà faites.','hint')
+    action(body,api?'Je confirme la publication':'Simuler la publication',save)
+    action(body,'Garder privée',back,'back')
+   })
+  }
+  action(body,'Voir le portfolio',()=>gallery(svc,back),'back')
+ }
  function progress(el,r,a,pro){
   const back=()=>panel(r)
   if(!pro){
+   action(el,'Portfolio',()=>gallery(a.id,back),'back')
    const count=a.rating?.count||0
    add(el,'b',count?'★ '+a.rating.avg.toLocaleString('fr-FR')+'/5 · '+count+' avis':'Aucun avis','rating')
   }
@@ -376,12 +445,7 @@ export function mount(root, countries, api) {
   if(a.stars){
    add(el,'p','Note de la mission · '+a.stars+'/5','context')
    if(a.note)add(el,'p',a.note)
-   if(a.photoCount)action(el,'Voir les photos ('+a.photoCount+')',async()=>{
-    const pics=await match(r,'photos',a.id)
-    open('Photos de la réalisation')
-    action(body,'Retour',back,'back')
-    for(const v of pics)photo(body,v).className='fullphoto'
-   },'back')
+   if(a.photoCount)action(el,'Voir les photos ('+a.photoCount+')',()=>managePhotos(r,a,pro),'back')
    return true
   }
   if(a.phase==='done'){
@@ -466,6 +530,7 @@ export function mount(root, countries, api) {
     for(const text of [r.kind==='service'?'Prestation':'Mission',r.sector+' · '+r.city+', '+r.country,r.frequency+(r.price?' · '+r.price:''),...profileLines(r.profile),r.details,api?(r.accepting?'Ouverte':'Privé'):'Simulation']){
      const p=document.createElement('p');p.textContent=text;p.style.overflowWrap='anywhere';card.append(p)
     }
+    if(r.kind==='service')action(card,'Mon portfolio',()=>gallery(r.id,mine),'back')
     if(r.kind==='mission'||r.profile)action(card,r.kind==='mission'?'Gérer les candidatures':'Voir les missions compatibles',()=>panel(r))
     body.append(card)
    }
@@ -474,6 +539,9 @@ export function mount(root, countries, api) {
  $('#need').onclick=()=>form(false,16,query.value)
  $('#work').onclick=()=>form(true)
  $('#mine').onclick=mine
+ const requested=new URLSearchParams(location.search).get('portfolio')
+ if(api&&/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requested||''))gallery(requested)
+
  if(!api){
   const finished={...demoMission,id:'completed',accepting:false}
   synthetic.set('completed',[{...examples[0],phase:'done',shortlisted:true}])

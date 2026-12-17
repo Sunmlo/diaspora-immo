@@ -4106,15 +4106,16 @@ function TrustPilot({user,onLogin}){
       const root=host.current
       root.innerHTML=markup.default
       mount(root,COUNTRIES_ANNONCES.map(c=>c.name),async (data,rpc=false)=>{
-        const token=session.current?.token
+        const token=rpc==='gallery'?SUPABASE_KEY:session.current?.token
         const signin=()=>{
           root.querySelector('dialog').close()
           setLogin(true)
           throw new Error("Connectez-vous puis réessayez.")
         }
         if(!token)signin()
-        const endpoint=rpc?'rpc/trust_matches':'trust_requests'+(data?'':'?select=id,kind,sector,country,city,frequency,details,price,profile,accepting&order=created_at.desc')
+        const endpoint=rpc==='gallery'?'rpc/trust_gallery':rpc==='access'?'rpc/trust_photo_access':rpc?'rpc/trust_matches':'trust_requests'+(data?'':'?select=id,kind,sector,country,city,frequency,details,price,profile,accepting&order=created_at.desc')
         const res=await fetch(SUPABASE_URL+'/rest/v1/'+endpoint,{
+          cache:'no-store',
           method:data?'POST':'GET',headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+token,'Content-Type':'application/json'},
           body:data?JSON.stringify(data):undefined
         })
