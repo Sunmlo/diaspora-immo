@@ -20,6 +20,8 @@
     }
   ],
   "rewrites": [
+    { "source": "/trust/prestataire", "destination": "/index.html" },
+    { "source": "/trust/prestataire/", "destination": "/index.html" },
     { "source": "/sejours", "destination": "/sejours/index.html" },
     { "source": "/sejours/", "destination": "/sejours/index.html" },
     {
@@ -80,6 +82,11 @@
     }
   ],
   "headers": [
+    { "source": "/trust/prestataire/:path*", "headers": [
+      { "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" },
+      { "key": "Referrer-Policy", "value": "no-referrer" },
+      { "key": "Cache-Control", "value": "no-store" }
+    ] },
     {
       "source": "/validation/locadakar/:path*",
       "headers": [
