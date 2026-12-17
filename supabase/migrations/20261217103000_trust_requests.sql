@@ -16,3 +16,4 @@ revoke all on public.trust_requests from public, anon, authenticated;
 grant select,insert(kind,sector,country,city,frequency,details,price) on public.trust_requests to authenticated;
 create policy own_requests on public.trust_requests for select to authenticated using (owner_id=(select auth.uid()));
 create policy submit_own_request on public.trust_requests for insert to authenticated with check (owner_id=(select auth.uid()));
+
