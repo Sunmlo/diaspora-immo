@@ -128,3 +128,7 @@
   .stp-page .stp-bar button {font-size:12px;padding:6px 10px}
   .stp-page .stp-logo {font-size:21px}
 }
+.stp-page .stp-privacy{margin:12px 0;color:var(--hint);font-size:14px;line-height:1.55}
+.stp-page .stp-privacy summary{cursor:pointer;color:var(--accent);font-weight:650;padding:5px 0}
+.stp-page .stp-privacy a{text-decoration:underline;overflow-wrap:anywhere}
+.stp-page .stp-privacy p{margin:6px 0 10px}

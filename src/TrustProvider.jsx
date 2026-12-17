@@ -92,7 +92,16 @@ function Summary({form}){
   </>
 }
 
-function Editor({loadProfile,saveProfile,deleteProfile}) {
+function ProfilePrivacy({privacyUrl}){
+  return <details className="stp-privacy">
+    <summary>Qui peut voir mon profil ?</summary>
+    <p>Les champs demandés servent à créer votre fiche de prestataire sur votre compte Sokilé. Les clients et les autres prestataires ne peuvent pas la consulter. Elle ne paraît pas dans l’annuaire.</p>
+    <p>Vous pouvez modifier ou supprimer cette fiche à tout moment. Elle est liée à votre compte et sera aussi supprimée si ce compte est supprimé.</p>
+    <p>Pour vos droits et les conditions de traitement, consultez la <a href={privacyUrl} target="_blank" rel="noopener noreferrer">politique de confidentialité</a> ou écrivez à <a href="mailto:contact@sokile.com">contact@sokile.com</a>.</p>
+  </details>
+}
+
+function Editor({loadProfile,saveProfile,deleteProfile,privacyUrl}) {
   const [profile,setProfile]=useState(null)
   const [form,setForm]=useState(()=>initial(null))
   const [mode,setMode]=useState('loading')
@@ -194,7 +203,7 @@ function Editor({loadProfile,saveProfile,deleteProfile}) {
         <textarea {...props} rows="4" minLength={config} maxLength={max} placeholder={placeholder}/>
         <small id="stp-count">20 caractères minimum · {form.details.length} / {max}</small>
       </> : key==='price' ?
-        <input {...props} inputMode="decimal" maxLength="18" placeholder="Montant"/> :
+        <input {...props} inputMode={foreign.includes(form.unit)?"decimal":"numeric"} maxLength="18" placeholder="Montant"/> :
         <input {...props} type="text" maxLength={max} minLength={config} placeholder={placeholder}/>}
       {errors[key]&&<small className="stp-error" role="alert" id={'stp-err-'+key}>{errors[key]}</small>}
     </div>
@@ -237,10 +246,12 @@ function Editor({loadProfile,saveProfile,deleteProfile}) {
       <fieldset disabled={working}>
         {step===0&&<p className="stp-help">Choisissez votre activité principale. Votre inscription ne garantit aucune mission.</p>}
         {step===1&&<p className="stp-help">Gardez vos coordonnées et documents personnels confidentiels.</p>}
+        {step===0&&<ProfilePrivacy privacyUrl={privacyUrl}/>}
         <div className="stp-grid">{steps[step][1].map(field)}</div>
         {step===2&&<p className="stp-help">Le tarif sert de repère. Le montant et les frais sont à convenir avant chaque intervention.</p>}
         {step===3&&<>
           <Summary form={form}/>
+          <ProfilePrivacy privacyUrl={privacyUrl}/>
           <p className="stp-help">Votre profil reste privé. Aucun paiement à cette étape et aucune mission garantie.</p>
         </>}
         <div className="stp-actions">
@@ -264,7 +275,7 @@ export function TrustProvider({user,openAuth,loadProfile,saveProfile,deleteProfi
         <a href="/">Immobilier</a>}
     </header>
     <main className="stp-stage">
-      {user?<Editor key={user.id||user.email} {...{loadProfile,saveProfile,deleteProfile}}/>:
+      {user?<Editor key={user.id||user.email} {...{loadProfile,saveProfile,deleteProfile,privacyUrl}}/>:
       <section className="stp-card stp-intro">
         <div className="stp-image" aria-hidden="true"/>
         <div className="stp-welcome">
