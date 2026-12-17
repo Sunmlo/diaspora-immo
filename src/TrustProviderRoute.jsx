@@ -77,9 +77,9 @@ export function TrustProviderRoute({user,openAuth,logout,url,publicKey}){
       <span className="stp-private">Espace prestataire</span>
       <h1>Proposez vos services</h1>
       {state==='waiting'?<>
-       <p><strong>Ouverture le vendredi 18 décembre 2026 à minuit, heure de Paris.</strong></p>
-       <p style={{marginTop:12}}>Gardez ce lien pour créer votre profil gratuit et privé. Préparez votre spécialité, votre zone d’intervention et votre tarif.</p>
-       <p style={{marginTop:12}}>Vous avez déjà un compte Sokilé ? Utilisez vos identifiants habituels dès l’ouverture.</p>
+       <p><strong>Les inscriptions sont temporairement suspendues.</strong></p>
+       <p style={{marginTop:12}}>Conservez ce lien pour reprendre votre inscription.</p>
+       <p style={{marginTop:12}}>Vous avez déjà un compte Sokilé ? Vos identifiants habituels restent valables.</p>
       </>:state==='failed'?<>
        <p>La vérification de l’ouverture a échoué. Vérifiez votre connexion.</p>
        <div className="stp-options"><button className="stp-secondary" type="button" onClick={retry}>Réessayer</button></div>
@@ -92,5 +92,5 @@ export function TrustProviderRoute({user,openAuth,logout,url,publicKey}){
  return <TrustProvider key={user?.id||'guest'} user={user} openAuth={openAuth}
    logout={logout} privacyUrl="/confidentialites.html"
    loadProfile={()=>connection.current.loadProfile()} saveProfile={data=>connection.current.saveProfile(data)}
-   deleteProfile={()=>connection.current.deleteProfile()}/>
+   savePhoto={value=>connection.current.savePhoto(value)} deleteProfile={()=>connection.current.deleteProfile()}/>
 }
