@@ -434,7 +434,7 @@ function BandeauErreur({ texte, onRetry }) {
 const TRUST_PROFILE_PATH = "/trust/prestataire";
 const isTrustProvider=()=>window.location.pathname.replace(/\/$/,"")===TRUST_PROFILE_PATH;
 async function signUp(email, password, meta) {
-  const redirect=meta.signup_intent==="trust_provider"?"?redirect_to="+encodeURIComponent(window.location.origin+TRUST_PROFILE_PATH):meta.gift_project?`?redirect_to=${encodeURIComponent(window.location.origin+"/cadeau")}`:"";
+  const redirect=["trust_provider","trust_client"].includes(meta.signup_intent)?"?redirect_to="+encodeURIComponent(window.location.origin+TRUST_PROFILE_PATH):meta.gift_project?`?redirect_to=${encodeURIComponent(window.location.origin+"/cadeau")}`:"";
   const res = await fetch(`${SUPABASE_URL}/auth/v1/signup${redirect}`, {
     method:"POST", headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY},
     body:JSON.stringify({email:normalizeEmail(email),password,data:meta}),
@@ -495,7 +495,7 @@ function LoginModal({ onClose, onLogin, initialMode="login", initialAccountType=
   const inputStyle = {width:"100%",border:`1px solid ${C.sand}`,borderRadius:"8px",padding:"11px 14px",fontSize:"15px",outline:"none",color:C.dark,boxSizing:"border-box",fontFamily:F};
 
   const handleSubmit = async () => {
-    if (loading) return;
+    if (loading || (trustSignup && mode==="signup" && success)) return;
     if (mode === "signup" && !termsAccepted) { setError("Veuillez accepter les conditions d’utilisation pour créer votre compte."); return; }
     const validation = authFormError(mode, {email, password, agency, accountType});
     if (validation) { setError(validation); return; }
@@ -521,9 +521,9 @@ function LoginModal({ onClose, onLogin, initialMode="login", initialAccountType=
           }
         }
       } else if (mode==="signup") {
-        const d = await signUp(email, password, {name, phone:normalizePhone(phoneCode,phone)||"", account_type:accountType, agency:accountType==="pro"?agency:"", terms_accepted_at:new Date().toISOString(), terms_version:"2026-10-01", ...(trustSignup?{signup_intent:"trust_provider"}:listingSignup?{signup_intent:"listing"}:{}), ...(cleanGift(giftProject)?{gift_project:cleanGift(giftProject)}:{})});
+        const d = await signUp(email, password, {name, phone:normalizePhone(phoneCode,phone)||"", account_type:accountType, agency:accountType==="pro"?agency:"", terms_accepted_at:new Date().toISOString(), terms_version:"2026-10-01", ...(trustSignup?{signup_intent:new URLSearchParams(location.search).get("demande")==="1"?"trust_client":"trust_provider"}:listingSignup?{signup_intent:"listing"}:{}), ...(cleanGift(giftProject)?{gift_project:cleanGift(giftProject)}:{})});
         if (d.error) setError(d.error.message||"Erreur lors de l'inscription");
-        else { window.sokileAnalytics?.event("signup_request"); const session=userSessionFromAuth(d); if(session){onLogin(session);}else setSuccess(trustSignup?"Consultez votre boîte mail et vos indésirables. Confirmez votre adresse puis revenez sur sokile.com/trust/prestataire pour compléter votre profil.":giftProject?"Vérifiez votre email pour confirmer votre compte, puis revenez sur sokile.com/cadeau et connectez-vous pour récupérer votre cadeau.":listingSignup?"Ouvrez le lien reçu par e-mail pour confirmer votre adresse et commencer votre annonce. Pensez aussi aux courriers indésirables.":"Compte créé ! Vérifiez votre email."); }
+        else { window.sokileAnalytics?.event("signup_request"); const session=userSessionFromAuth(d); if(session){onLogin(session);}else setSuccess(trustSignup?"Consultez votre boîte mail. Ouvrez « Sokilé — Confirmez votre adresse email » et cliquez sur le lien pour continuer.":giftProject?"Vérifiez votre email pour confirmer votre compte, puis revenez sur sokile.com/cadeau et connectez-vous pour récupérer votre cadeau.":listingSignup?"Ouvrez le lien reçu par e-mail pour confirmer votre adresse et commencer votre annonce. Pensez aussi aux courriers indésirables.":"Compte créé ! Vérifiez votre email."); }
       } else {
         const d = await signIn(email, password);
         const session = userSessionFromAuth(d);
@@ -594,10 +594,11 @@ function LoginModal({ onClose, onLogin, initialMode="login", initialAccountType=
             <p style={{fontFamily:F,fontSize:13,lineHeight:1.5,color:C.sub,margin:"0 0 14px"}}>{trustSignup?"Vos informations servent à gérer votre compte Sokilé et votre profil privé de prestataire.":"Vos informations servent à gérer votre compte, vos projets et vos annonces."} Consultez la <a href="/confidentialites.html" target="_blank" rel="noopener noreferrer" style={{color:C.terra}}>politique de confidentialité</a> pour connaître vos droits et nous contacter.</p>
           </>}
           {error&&<div role="alert" style={{background:"#FEE2E2",color:"#DC2626",borderRadius:"8px",padding:"9px 12px",marginBottom:"12px",fontSize:"14px",fontFamily:F}}>{error}</div>}
-          {success&&<div role="status" style={{background:C.successBg,color:C.success,borderRadius:"8px",padding:"9px 12px",marginBottom:"12px",fontSize:"14px",fontFamily:F}}>{success}</div>}
-          <button type="submit" disabled={!canSubmit} style={{width:"100%",background:canSubmit?C.terra:"#ccc",color:C.white,border:"none",borderRadius:"8px",padding:"13px",fontWeight:700,fontSize:"16px",cursor:canSubmit?"pointer":"not-allowed",fontFamily:F,marginBottom:"12px",letterSpacing:"0.03em"}}>
+          {success&&trustSignup&&mode==="signup"&&<div role="status" style={{background:"#edfff4",color:"#10382e",border:"1px solid #a6d9bb",borderRadius:12,padding:14,marginBottom:14,fontFamily:F,fontSize:15,lineHeight:1.55}}><strong style={{display:"block",marginBottom:6}}>Confirmez votre adresse e-mail</strong>{success}<br/><strong>Vérifiez aussi les spams et les courriers indésirables.</strong></div>}
+          {success&&!(trustSignup&&mode==="signup")&&<div role="status" style={{background:C.successBg,color:C.success,borderRadius:"8px",padding:"9px 12px",marginBottom:"12px",fontSize:"14px",fontFamily:F}}>{success}</div>}
+          {trustSignup&&mode==="signup"&&success?<button type="button" onClick={()=>{setSuccess("");setError("");setPassword("");}} style={{width:"100%",padding:12,border:0,borderRadius:10,marginBottom:12,color:"#00694a",cursor:"pointer"}}>Corriger mon adresse e-mail</button>:<button type="submit" disabled={!canSubmit} style={{width:"100%",background:canSubmit?C.terra:"#ccc",color:C.white,border:"none",borderRadius:"8px",padding:"13px",fontWeight:700,fontSize:"16px",cursor:canSubmit?"pointer":"not-allowed",fontFamily:F,marginBottom:"12px",letterSpacing:"0.03em"}}>
             {loading?"...":mode==="login"?"Se connecter":mode==="signup"?"Créer mon compte":mode==="forgot"?"Envoyer le lien":"Modifier le mot de passe"}
-          </button>
+          </button>}
           <div style={{textAlign:"center",fontSize:"14px",color:C.sub,fontFamily:F}}>
             {mode==="login"?<>Pas encore de compte ? <span onClick={()=>{setMode("signup");setError("");setSuccess("");}} style={{color:C.terra,fontWeight:700,cursor:"pointer"}}>S'inscrire gratuitement</span></>:mode==="signup"?<>Déjà un compte ? <span onClick={()=>{setMode("login");setError("");setSuccess("");}} style={{color:C.terra,fontWeight:700,cursor:"pointer"}}>Se connecter</span></>:mode==="forgot"?<span onClick={()=>{setMode("login");setError("");setSuccess("");}} style={{color:C.terra,fontWeight:700,cursor:"pointer"}}>Retour à la connexion</span>:null}
           </div>
@@ -3075,8 +3076,8 @@ function SokileApp() {
       const session=userSessionFromAuth({user:confirmed,access_token:access,refresh_token:refresh,expires_in:expires});
       if(active&&session){
         setUser(session);
-        if(confirmed.user_metadata?.signup_intent==="trust_provider"){
-          window.history.replaceState({},"",TRUST_PROFILE_PATH);setShowLogin(false);
+        if(["trust_provider","trust_client"].includes(confirmed.user_metadata?.signup_intent)){
+          window.history.replaceState({},"",TRUST_PROFILE_PATH+(confirmed.user_metadata.signup_intent==="trust_client"?"?demande=1":""));setShowLogin(false);
         }else if(cleanGift(session.gift_project)){window.history.replaceState({},"","/cadeau");setRoute({nom:"cadeau"});}
         else if(confirmed.user_metadata?.signup_intent==="listing"){
           setShowLogin(false);setPartnerType(session.account_type==="pro"?"pro":"particulier");setShowPartner(true);

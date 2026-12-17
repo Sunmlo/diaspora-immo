@@ -1,8 +1,10 @@
 {
   "crons": [
+    { "path": "/api/trust-push", "schedule": "* * * * *" },
     { "path": "/api/catalog-sync", "schedule": "*/15 * * * *" }
   ],
   "functions": {
+    "api/trust-push.mjs": { "maxDuration": 60 },
     "api/catalog-sync.mjs": { "maxDuration": 300 },
     "api/catalog-connections.mjs": { "maxDuration": 300 }
   },

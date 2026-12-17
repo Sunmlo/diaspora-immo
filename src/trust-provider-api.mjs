@@ -49,5 +49,27 @@ export function providerApi({url,key,session,signal}){
    throw Error('Opération non confirmée. Rechargez votre profil.')
   return rows[0]??null
  }
- return {loadProfile:()=>request('GET'),saveProfile:data=>request('POST',data),savePhoto:value=>request('PATCH',value),deleteProfile:()=>request('DELETE')}
+ async function rpc(name,params){
+  const paths={phone:'trust_phone',opportunities:'trust_opportunities_for_me',client:'trust_client_requests'}
+  const current=session()
+  if(!Object.hasOwn(paths,name)||!current?.token||!current.id||signal.aborted)throw Error('Connexion requise.')
+  const ctrl=new AbortController(),abort=()=>ctrl.abort()
+  const timer=setTimeout(abort,12000)
+  signal.addEventListener('abort',abort,{once:true})
+  try{
+   const res=await fetch(url+'/rest/v1/rpc/'+paths[name],{
+    method:'POST',body:JSON.stringify(params),headers:{apikey:key,Authorization:'Bearer '+current.token,'Content-Type':'application/json'},
+    signal:ctrl.signal,credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'
+   })
+   if(!res.ok){
+    if(res.status===409)throw Error('duplicate')
+    if(res.status===400&&name==='client'&&(await res.json()).message==='quota')throw Error('quota')
+    throw Error('unavailable')
+   }
+   const data=await res.json()
+   if(signal.aborted||session()?.id!==current.id||(name==='phone'?typeof data!=='boolean':!Array.isArray(data)))throw Error('unavailable')
+   return data
+  }finally{clearTimeout(timer);signal.removeEventListener('abort',abort)}
+ }
+ return {rpc,loadProfile:()=>request('GET'),saveProfile:data=>request('POST',data),savePhoto:value=>request('PATCH',value),deleteProfile:()=>request('DELETE')}
 }
