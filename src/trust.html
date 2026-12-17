@@ -100,6 +100,17 @@
 #trust dialog .tile p{margin:5px 0}
 #trust dialog .btn{margin-top:10px}
 #trust #demo{color:#006449;padding:12px}
+#trust .stars{display:flex;gap:3px;margin:12px 0 0}
+#trust .stars button.star{padding:0;background:transparent;font:38px/1.2 sans-serif;color:#677971;width:48px}
+#trust .stars button.star.filled,#trust .rating{color:#985800}
+#trust .rating{display:block;margin:10px 0}
+#trust .hint{font-size:14px;color:#51665e}
+#trust .strip{display:flex;gap:8px;margin-top:9px}
+#trust .strip img{width:82px;height:68px;object-fit:cover;border-radius:10px}
+#trust .strip .back{padding:0;min-height:26px;font-size:13px}
+#trust .fullphoto{width:100%;margin-bottom:12px;border-radius:12px}
+#trust button:disabled{opacity:.55}
+#trust #testReview{padding:12px;color:#006449}
 </style>
 <div id="trust">
 <header class="wrap row"><a class="brand" href="/trust">Sokilé <span>Trust</span></a><button id="work">Proposer mes services</button><button id="mine" aria-label="Mon espace"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21q0-7 8-7t8 7"/></svg><span>Mon espace</span></button></header>
@@ -107,6 +118,6 @@
 <form role="search" class="search"><input aria-label="Rechercher un service" id="query" type="search" placeholder="Suivi de chantier, récolte…" maxlength="90"><button id="go" aria-label="Rechercher"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg></button></form></div></div>
 <div class="wrap deck"><div id="sectors"></div></div>
 <section class="wrap sub"><div class="row"><h2 id="matches" aria-live="polite">Accès rapide</h2><button id="need">+ Autre demande</button></div><div id="quick"></div></section>
-<footer class="wrap row"><button id="demo" hidden>Comparer des profils fictifs</button><span id="pilot">Pilote privé · Aucun paiement</span><a href="/">Sokilé Immobilier</a></footer>
+<footer class="wrap row"><button id="testReview" hidden>Tester la notation</button><button id="demo" hidden>Comparer des profils fictifs</button><span id="pilot">Pilote privé · Aucun paiement</span><a href="/">Sokilé Immobilier</a></footer>
 <dialog aria-labelledby="title"><div class="row"><span class="tag">Sokilé Trust</span><button id="close" aria-label="Fermer">Fermer ×</button></div><h2 id="title"></h2><div id="body"></div><p role="status" class="status"></p></dialog>
 </div>

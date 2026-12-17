@@ -251,15 +251,154 @@ export function mount(root, countries, api) {
  const demoMission={id:'farm',kind:'mission',sector:'Agriculture',country:'Sénégal',city:'Mbour',price:'30 000 XOF',frequency:'Récurrente',details:'Contrôler l’irrigation et transmettre six photos chaque samedi.',accepting:true}
  const demoService={kind:'service',id:'local',sector:'Agriculture',country:'Sénégal',city:'Mbour',profile:{alias:'Mon profil test'}}
  const synthetic=new Map()
- async function match(r,op,other){
-  if(api)return api({action:op,item:r.id,other},true)
+ async function match(r,op,other,feedback){
+  if(api)return api({action:op,item:r.id,other,feedback},true)
   if(!synthetic.has(r.id))synthetic.set(r.id,r===demoMission?examples:r===demoService?[{...demoMission}]:[])
   const list=synthetic.get(r.id)
   if(op==='list')return list
   if(op==='open'||op==='close'){r.accepting=op==='open';return}
   const choice=list.find(x=>x.id===other)
+  if(op==='photos')return choice.photos
+  if(op==='rate'){
+   Object.assign(choice,feedback,{photoCount:feedback.photos.length,rating:{count:1,avg:feedback.stars}})
+   return
+  }
+  if(['assign','deliver','finish'].includes(op)){choice.phase={assign:'assigned',deliver:'delivered',finish:'done'}[op];return}
   if(['apply','withdraw'].includes(op))choice.applied=op==='apply'
   else choice.shortlisted=op==='star'
+ }
+ async function compress(file){
+  if(file.size>20000000)throw Error('Photo trop lourde (20 Mo maximum).')
+  const img=await createImageBitmap(file)
+  try{
+   const c=document.createElement('canvas')
+   for(const max of [1200,900,640,420]){
+    const scale=Math.min(1,max/Math.max(img.width,img.height))
+    c.width=Math.max(1,Math.round(img.width*scale))
+    c.height=Math.max(1,Math.round(img.height*scale))
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height)
+    const b64=c.toDataURL('image/jpeg',.78).split(',')[1]
+    if(b64.length<=320000)return b64
+   }
+   throw Error('Image trop complexe.')
+  }finally{img.close()}
+ }
+ function photo(parent,b64){
+  const img=add(parent,'img','')
+  img.src='data:image/jpeg;base64,'+b64
+  img.alt='Photo de la réalisation'
+  return img
+ }
+ function review(r,a,back){
+  open('Noter la prestation')
+  const run=epoch
+  $('.tag').textContent=api?'Mission terminée':'Simulation · Mission terminée'
+  add(body,'b',a.profile.alias+' · '+r.sector)
+  add(body,'p',r.city+' · '+r.country)
+  const stars=add(body,'div','','stars')
+  const label=add(body,'p','Votre note sur 5')
+  label.setAttribute('aria-live','polite')
+  let score=0
+  const photos=[]
+  for(let n=1;n<=5;n++){
+   action(stars,'★',()=>{
+    score=n
+    label.textContent=['','Très décevant','Décevant','Correct','Très bien','Excellent'][n]+' · '+n+'/5'
+    Array.from(stars.children).forEach((el,i)=>{
+     el.classList.toggle('filled',i<n)
+     el.setAttribute('aria-pressed',String(i===n-1))
+    })
+    send.disabled=busy
+   },'star')
+   stars.lastChild.setAttribute('aria-label',n+' sur 5')
+  }
+  const note=add(add(body,'label','Commentaire (facultatif)'),'textarea','')
+  note.maxLength=800
+  note.placeholder='Qu’avez-vous pensé du travail réalisé ?'
+  note.rows=2
+  add(body,'b','Photos de la réalisation')
+  add(body,'p','Facultatif · 3 photos maximum','hint')
+  const strip=add(body,'div','','strip')
+  const upload=add(body,'input','')
+  upload.type='file';upload.multiple=true;upload.accept='image/*';upload.hidden=true
+  action(body,'+ Ajouter des photos',()=>upload.click(),'back')
+  const picker=body.lastChild
+  function render(){
+   strip.replaceChildren()
+   photos.forEach((v,i)=>{
+    const box=add(strip,'div','')
+    photo(box,v)
+    action(box,'Retirer',()=>{photos.splice(i,1);render();status.textContent=''},'back')
+   })
+   picker.hidden=photos.length===3
+  }
+  let busy=false
+  upload.onchange=async()=>{
+   const files=Array.from(upload.files)
+   upload.value=''
+   if(files.length+photos.length>3){status.textContent='Limite de 3 photos.';return}
+   busy=true;picker.disabled=send.disabled=true
+   status.textContent='Préparation des photos…'
+   try{
+    for(const file of files)photos.push(await compress(file))
+    if(epoch===run)status.textContent=''
+   }catch{if(epoch===run)status.textContent='Photo illisible. Essayez un JPEG ou PNG de moins de 20 Mo.'}
+   finally{busy=false;picker.disabled=false;send.disabled=!score;render()}
+  }
+  add(body,'small','Seule la moyenne et le nombre d’avis figurent sur la candidature. Commentaire et photos restent entre vous et le prestataire. Évitez les visages et les documents privés.')
+  const controls=add(body,'div','','actions')
+  action(controls,'Retour',back,'back')
+  action(controls,api?'Envoyer mon avis':'Simuler l’envoi',async()=>{
+   if(!score||busy)return
+   picker.disabled=true
+   try{
+    await match(r,'rate',a.id,{stars:score,note:note.value.trim(),photos:[...photos]})
+    if(epoch===run)await back()
+   }finally{picker.disabled=false}
+  })
+  const send=controls.lastChild
+  send.disabled=true
+ }
+ function progress(el,r,a,pro){
+  const back=()=>panel(r)
+  if(!pro){
+   const count=a.rating?.count||0
+   add(el,'b',count?'★ '+a.rating.avg.toLocaleString('fr-FR')+'/5 · '+count+' avis':'Aucun avis','rating')
+  }
+  function change(op,title){
+   action(el,title,()=>{
+    open(title+' ?')
+    add(body,'p',r.city+' · '+(a.profile?.alias||a.city))
+    action(body,'Confirmer',async()=>{await match(r,op,a.id);await back()})
+    action(body,'Retour',back,'back')
+   })
+  }
+  if(a.stars){
+   add(el,'p','Note de la mission · '+a.stars+'/5','context')
+   if(a.note)add(el,'p',a.note)
+   if(a.photoCount)action(el,'Voir les photos ('+a.photoCount+')',async()=>{
+    const pics=await match(r,'photos',a.id)
+    open('Photos de la réalisation')
+    action(body,'Retour',back,'back')
+    for(const v of pics)photo(body,v).className='fullphoto'
+   },'back')
+   return true
+  }
+  if(a.phase==='done'){
+   if(!pro)action(el,'Noter la prestation',()=>review(r,a,back))
+   return true
+  }
+  if(a.phase==='delivered'){
+   if(!pro)change('finish','Valider la réalisation')
+   return true
+  }
+  if(a.phase==='assigned'){
+   if(pro)change('deliver','Signaler la réalisation')
+   else if(!api)change('deliver','Simuler la livraison')
+   return true
+  }
+  if(!pro&&a.shortlisted)change('assign','Confier la mission')
+  return false
  }
  async function panel(r){
   const pro=r.kind==='service'
@@ -285,7 +424,7 @@ export function mount(root, countries, api) {
   if(!rows.length)add(body,'p',pro?'Aucune mission dans ce pays et ce secteur pour le moment.':'Aucune candidature reçue.','tile')
   for(const a of rows){
    const el=add(body,'article','','tile candidate')
-   add(el,'small',a.shortlisted?'Présélectionné':pro?(a.applied?'Candidature envoyée':'Mission ouverte'):'Profil déclaratif')
+   add(el,'small',{assigned:'En cours',delivered:'À valider',done:'Terminée'}[a.phase]||(a.shortlisted?'Présélectionné':pro?(a.applied?'Candidature envoyée':'Mission ouverte'):'Profil déclaratif'))
    add(el,'h3',pro?a.city:a.profile?.alias||'Prestataire')
    add(el,'b',a.price+' / intervention')
    if(!pro)add(el,'p',a.city+' · '+a.frequency)
@@ -293,6 +432,7 @@ export function mount(root, countries, api) {
    for(const line of profileLines(a.profile).slice(1))add(el,'p',line)
    if(a.profile)add(el,'p',a.profile.training)
    add(el,'p',a.details)
+   if(progress(el,r,a,pro))continue
    const op=pro?(a.applied?'withdraw':'apply'):(a.shortlisted?'unstar':'star')
    action(el,{star:'Présélectionner',unstar:'Retirer de la sélection',apply:'Voir avant de postuler',withdraw:'Retirer ma candidature'}[op],async()=>{
     if(op==='apply'){
@@ -315,6 +455,7 @@ export function mount(root, countries, api) {
    status.textContent=''
    if(!api){
     add(body,'p','Essais avec des données fictives','context')
+    action(body,'Tester la notation',()=>$('#testReview').click(),'back')
     action(body,'Comparer deux candidatures',()=>panel(demoMission))
     action(body,'Tester une candidature',()=>panel(demoService),'back')
    }
@@ -334,6 +475,11 @@ export function mount(root, countries, api) {
  $('#work').onclick=()=>form(true)
  $('#mine').onclick=mine
  if(!api){
+  const finished={...demoMission,id:'completed',accepting:false}
+  synthetic.set('completed',[{...examples[0],phase:'done',shortlisted:true}])
+  const test=()=>panel(finished)
+  $('#testReview').hidden=false
+  $('#testReview').onclick=test
   const demo=$('#demo')
   demo.hidden=false
   demo.onclick=()=>panel(demoMission)
