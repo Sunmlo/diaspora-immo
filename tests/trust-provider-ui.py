@@ -61,7 +61,7 @@ with sync_playwright() as pw:
   link='https://test.invalid/trust/prestataire'
   p.goto(link)
   p.wait_for_selector('.stp-page')
-  p.get_by_text('Ouverture le vendredi',exact=False).wait_for()
+  p.get_by_text('Les inscriptions sont temporairement suspendues',exact=False).wait_for()
   assert p.locator('form').count()==0 and not calls
   assert p.locator('meta[property="og:title"]').get_attribute('content')=='Sokilé Trust · Devenir prestataire'
   shot('Ouverture')
