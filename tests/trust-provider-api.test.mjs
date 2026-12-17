@@ -57,6 +57,21 @@ test('Company data and private photo updates stay scoped to the signed-in accoun
  const company=await api.saveProfile({...row,verified:true,owner_id:'two'})
  assert.deepEqual(company,{...row,owner_id:'one',contact_role:'Gérante',contact_name:'Awa D.'})
  const individual=await api.saveProfile({...row,provider_type:'individual'})
+ const person=await api.saveProfile({...row,payout_preference:'mobile_money',bank_account:'ignored'})
+ assert.equal(person.payout_preference,'mobile_money')
+ assert.ok(!Object.hasOwn(person,'bank_account'))
+ for(const choice of ['cash_pickup','bank_transfer','mobile_money',null]){
+  await api.savePreference(choice)
+  assert.equal(calls.at(-1).method,'PATCH')
+  assert.match(calls.at(-1).url,/owner_id=eq.one&select=\*$/)
+  assert.deepEqual(calls.at(-1).data,{payout_preference:choice})
+ }
+ const before=calls.length
+ for(const invalid of ['wire','',{},false,undefined]){
+  await assert.rejects(api.savePreference(invalid),/versement/)
+  await assert.rejects(api.saveProfile({...row,payout_preference:invalid}),/versement/)
+ }
+ assert.equal(calls.length,before)
  assert.equal(individual.contact_name,null)
  assert.equal(individual.contact_role,null)
  assert.equal(individual.authorized_representative,false)

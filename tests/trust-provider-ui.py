@@ -42,6 +42,10 @@ with sync_playwright() as pw:
     if rq.method=='POST':
      assert rq.post_data_json['owner_id']==user['id']
      profile[:]=[rq.post_data_json]
+    if rq.method=='PATCH':
+     assert list(rq.post_data_json)==['payout_preference']
+     if state.pop('fail_patch',False):return rt.fulfill(status=503,headers=headers)
+     profile[0].update(rq.post_data_json)
     if rq.method=='DELETE':
      rows=profile.copy()
      profile.clear()
@@ -96,11 +100,38 @@ with sync_playwright() as pw:
   p.select_option('#stp-frequency','Récurrente')
   assert p.input_value('#stp-unit')=='XOF'
   field('price','25 000')
+  def choice(value):return p.locator(f'input[name="payout_preference"][value="{value}"]')
+  assert choice('').is_checked()
+  choice('mobile_money').check()
   shot('DevisesPro')
   click('Continuer')
+  assert 'Mobile Money' in p.inner_text('.stp-editor dl')
   click('Enregistrer mon profil')
   p.get_by_text('Votre profil privé a été enregistré.').wait_for()
   assert profile[0]['price']=='25000 XOF'
+  assert profile[0]['payout_preference']=='mobile_money'
+  p.reload()
+  click('Modifier mon choix')
+  assert choice('mobile_money').is_checked()
+  choice('bank_transfer').check()
+  shot('Modifier le versement')
+  click('Annuler')
+  click('Modifier mon choix')
+  assert choice('mobile_money').is_checked()
+  choice('cash_pickup').check()
+  state['fail_patch']=True
+  click('Enregistrer mon choix')
+  p.locator('.stp-error').wait_for()
+  assert profile[0]['payout_preference']=='mobile_money'
+  click('Enregistrer mon choix')
+  p.get_by_text('Votre préférence de versement a été enregistrée.').wait_for()
+  p.reload()
+  click('Modifier mon choix')
+  assert choice('cash_pickup').is_checked()
+  choice('').check()
+  click('Enregistrer mon choix')
+  p.get_by_text('Votre préférence de versement a été retirée.').wait_for()
+  assert profile[0]['payout_preference'] is None
   p.reload()
   click('Modifier mon profil')
   p.select_option('#stp-country','Cameroun')
@@ -113,6 +144,7 @@ with sync_playwright() as pw:
   click('Enregistrer mon profil')
   p.get_by_text('Votre profil privé a été enregistré.').wait_for()
   assert profile[0]['price']=='85.5 CAD'
+  assert profile[0]['payout_preference'] is None
   click('Supprimer mon profil')
   click('Confirmer la suppression')
   p.get_by_text('Créer un nouveau profil').wait_for()
