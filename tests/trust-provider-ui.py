@@ -9,6 +9,7 @@ with sync_playwright() as pw:
  br=pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"),args=['--no-sandbox'])
  for width in [390,1280,320,768]:
   profile=[]
+  state={"delay":3600}
   errors=[]
   calls=[]
   p=br.new_page(viewport={'width':width,'height':844},locale='fr-FR',timezone_id='Europe/Paris')
@@ -18,13 +19,15 @@ with sync_playwright() as pw:
    rq=rt.request
    addr=urlparse(rq.url)
    path=addr.path
-   if path=='/trust/prestataire':return rt.fulfill(path=base/'index.html')
+   if path=='/trust/prestataire':return rt.fulfill(path=base/'trust/prestataire/index.html')
    resource=(base/path[1:]).resolve()
    if addr.hostname=='test.invalid' and base in resource.parents and resource.is_file():return rt.fulfill(path=resource)
    headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'GET,POST,OPTIONS,DELETE,PATCH'}
    if rq.method=='OPTIONS':return rt.fulfill(status=204,headers=headers)
    def result(data):return rt.fulfill(json=data,headers=headers)
    user={'id':'00000000-0000-0000-0000-000000000001','email':'test@example.invalid','user_metadata':{'signup_intent':'trust_provider'}}
+   if path=='/rest/v1/rpc/trust_registration_delay':
+    return result(state['delay'])
    if path.startswith('/auth/v1/'):
     calls.append(path)
     if path.endswith('signup'):
@@ -58,6 +61,13 @@ with sync_playwright() as pw:
   link='https://test.invalid/trust/prestataire'
   p.goto(link)
   p.wait_for_selector('.stp-page')
+  p.get_by_text('Ouverture le vendredi',exact=False).wait_for()
+  assert p.locator('form').count()==0 and not calls
+  assert p.locator('meta[property="og:title"]').get_attribute('content')=='Sokilé Trust · Devenir prestataire'
+  shot('Ouverture')
+  state['delay']=0
+  p.evaluate("window.dispatchEvent(new Event('online'))")
+  p.get_by_text('Créer un compte gratuit',exact=True).wait_for()
   shot('AccueilPro')
   click('Créer un compte gratuit')
   p.fill('#auth-email','test@example.invalid')

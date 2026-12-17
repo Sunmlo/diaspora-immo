@@ -24,8 +24,20 @@ test('Provider onboarding stays private across CRUD, merge and owner deletion',a
    create function auth.uid() returns uuid language sql as $$select nullif(current_setting('request.uid',true),'')::uuid$$;
    grant usage on schema auth to authenticated;`)
   const sql=readFileSync(new URL('../supabase/migrations/20261217171000_trust_provider_profiles.sql',import.meta.url),'utf8')
-  await db.exec(sql)
+  const cutoff="timestamptz '2026-12-17 23:00:00+00'"
+  assert.ok(sql.includes(cutoff))
+  // Set a deterministic database clock for both sides of the launch time.
+  const migrateAt=instant=>db.exec(sql.replace("statement_timestamp()","timestamptz '"+instant+"'"))
+  await db.exec('begin')
+  await migrateAt('2026-12-17 22:59:59+00')
+  await db.exec('set role anon')
+  assert.equal((await read('select public.trust_registration_delay() as wait'))[0].wait,1)
   await login(a)
+  await assert.rejects(save({owner_id:a},true),/row-level security/)
+  await db.exec('rollback')
+  await migrateAt('2026-12-17 23:00:00+00')
+  await login(a)
+  assert.equal((await read('select public.trust_registration_delay() as wait'))[0].wait,0)
   await assert.rejects(save({owner_id:b}))
   await assert.rejects(save({created_at:'2000-01-01'}))
   const first=await save({owner_id:a},true)
