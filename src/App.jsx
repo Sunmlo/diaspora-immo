@@ -1,3 +1,5 @@
+import {TrustProviderDemo} from './TrustProviderDemo.jsx';
+import {TrustProviderRoute} from './TrustProviderRoute.jsx';
 import { TrustPilot } from './TrustPilot.jsx';
 import {AssistedAgenciesAdmin,AgencyPage} from './assisted-agencies.jsx';
 import {ProfessionalReviewPage} from './pro-review.jsx';
@@ -438,8 +440,10 @@ function BandeauErreur({ texte, onRetry }) {
 }
 
 // ─── AUTH ─────────────────────────────────────────
+const TRUST_PROFILE_PATH = "/trust/prestataire";
+const isTrustProvider=()=>window.location.pathname.replace(/\/$/,"")===TRUST_PROFILE_PATH;
 async function signUp(email, password, meta) {
-  const redirect=meta.gift_project?`?redirect_to=${encodeURIComponent(window.location.origin+"/cadeau")}`:"";
+  const redirect=meta.signup_intent==="trust_provider"?"?redirect_to="+encodeURIComponent(window.location.origin+TRUST_PROFILE_PATH):meta.gift_project?`?redirect_to=${encodeURIComponent(window.location.origin+"/cadeau")}`:"";
   const res = await fetch(`${SUPABASE_URL}/auth/v1/signup${redirect}`, {
     method:"POST", headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY},
     body:JSON.stringify({email:normalizeEmail(email),password,data:meta}),
@@ -461,7 +465,7 @@ async function refreshSession(refreshToken) {
   return readAuthResponse(res);
 }
 async function requestPasswordReset(email) {
-  const redirectTo = `${window.location.origin}/`;
+  const redirectTo=window.location.origin+(isTrustProvider()?TRUST_PROFILE_PATH:"/");
   const res = await fetch(`${SUPABASE_URL}/auth/v1/recover?redirect_to=${encodeURIComponent(redirectTo)}`, {
     method:"POST", headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY},
     body:JSON.stringify({email:normalizeEmail(email)}),
@@ -477,7 +481,7 @@ async function updatePassword(accessToken, password) {
   return readAuthResponse(res);
 }
 // ─── LOGIN MODAL ──────────────────────────────────
-function LoginModal({ onClose, onLogin, initialMode="login", initialAccountType="particulier", initialAgency="", giftProject=null, listingSignup=false }) {
+function LoginModal({ onClose, onLogin, initialMode="login", initialAccountType="particulier", initialAgency="", giftProject=null, listingSignup=false, trustSignup=false }) {
   const [callback] = useState(() => authCallbackState(window.location.hash));
   const recoveryToken = callback?.token || "";
   const [mode, setMode] = useState(callback?.mode || initialMode);
@@ -526,9 +530,9 @@ function LoginModal({ onClose, onLogin, initialMode="login", initialAccountType=
           }
         }
       } else if (mode==="signup") {
-        const d = await signUp(email, password, {name, phone:normalizePhone(phoneCode,phone)||"", account_type:accountType, agency:accountType==="pro"?agency:"", terms_accepted_at:new Date().toISOString(), terms_version:"2026-10-01", ...(listingSignup?{signup_intent:"listing"}:{}), ...(cleanGift(giftProject)?{gift_project:cleanGift(giftProject)}:{})});
+        const d = await signUp(email, password, {name, phone:normalizePhone(phoneCode,phone)||"", account_type:accountType, agency:accountType==="pro"?agency:"", terms_accepted_at:new Date().toISOString(), terms_version:"2026-10-01", ...(trustSignup?{signup_intent:"trust_provider"}:listingSignup?{signup_intent:"listing"}:{}), ...(cleanGift(giftProject)?{gift_project:cleanGift(giftProject)}:{})});
         if (d.error) setError(d.error.message||"Erreur lors de l'inscription");
-        else { window.sokileAnalytics?.event("signup_request"); const session=userSessionFromAuth(d); if(session){onLogin(session);}else setSuccess(giftProject?"Vérifiez votre email pour confirmer votre compte, puis revenez sur sokile.com/cadeau et connectez-vous pour récupérer votre cadeau.":listingSignup?"Ouvrez le lien reçu par e-mail pour confirmer votre adresse et commencer votre annonce. Pensez aussi aux courriers indésirables.":"Compte créé ! Vérifiez votre email."); }
+        else { window.sokileAnalytics?.event("signup_request"); const session=userSessionFromAuth(d); if(session){onLogin(session);}else setSuccess(trustSignup?"Consultez votre boîte mail et vos indésirables. Confirmez votre adresse puis revenez sur sokile.com/trust/prestataire pour compléter votre profil.":giftProject?"Vérifiez votre email pour confirmer votre compte, puis revenez sur sokile.com/cadeau et connectez-vous pour récupérer votre cadeau.":listingSignup?"Ouvrez le lien reçu par e-mail pour confirmer votre adresse et commencer votre annonce. Pensez aussi aux courriers indésirables.":"Compte créé ! Vérifiez votre email."); }
       } else {
         const d = await signIn(email, password);
         const session = userSessionFromAuth(d);
@@ -561,7 +565,7 @@ function LoginModal({ onClose, onLogin, initialMode="login", initialAccountType=
                   </div>
         <form onSubmit={e=>{e.preventDefault();handleSubmit();}} style={{padding:"20px"}}>
 
-{mode==="signup"&&!giftProject&&(
+{mode==="signup"&&!giftProject&&!trustSignup&&(
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"8px",marginBottom:"12px"}}>
               {[["particulier","Particulier","Je cherche ou je vends un bien"],["pro","Professionnel","Agence, promoteur ou prestataire"]].map(([id,ti,de])=>(
                 <button key={id} type="button" onClick={()=>setAccountType(id)} style={{border:`1.5px solid ${accountType===id?C.terra:C.sand}`,background:accountType===id?"#FBF3EC":C.white,borderRadius:"10px",padding:"10px",textAlign:"left",cursor:"pointer",fontFamily:F}}>
@@ -574,13 +578,13 @@ function LoginModal({ onClose, onLogin, initialMode="login", initialAccountType=
           {mode==="signup"&&accountType==="pro"&&(
             <div style={{marginBottom:"10px"}}><label style={{fontSize:"13px",fontWeight:700,color:C.dark,display:"block",marginBottom:"4px",fontFamily:F,textTransform:"uppercase",letterSpacing:"0.05em"}}>Nom de l'agence ou de la société *</label><input placeholder="Ex : Teranga Immobilier" value={agency} onChange={e=>setAgency(e.target.value)} style={inputStyle}/></div>
           )}
-          {mode==="signup"&&!giftProject&&<div style={{marginBottom:"10px"}}><label style={{fontSize:"13px",fontWeight:700,color:C.dark,display:"block",marginBottom:"4px",fontFamily:F,textTransform:"uppercase",letterSpacing:"0.05em"}}>Prénom et nom</label><input placeholder="Marie Laurence" value={name} onChange={e=>setName(e.target.value)} style={inputStyle}/></div>}
+          {mode==="signup"&&!giftProject&&!trustSignup&&<div style={{marginBottom:"10px"}}><label style={{fontSize:"13px",fontWeight:700,color:C.dark,display:"block",marginBottom:"4px",fontFamily:F,textTransform:"uppercase",letterSpacing:"0.05em"}}>Prénom et nom</label><input placeholder="Marie Laurence" value={name} onChange={e=>setName(e.target.value)} style={inputStyle}/></div>}
           {mode!=="reset"&&<div style={{marginBottom:"10px"}}><label htmlFor="auth-email" style={{fontSize:"13px",fontWeight:700,color:C.dark,display:"block",marginBottom:"4px",fontFamily:F,textTransform:"uppercase",letterSpacing:"0.05em"}}>Email</label><input id="auth-email" autoComplete="email" required type="email" placeholder="votre@email.com" value={email} onChange={e=>setEmail(e.target.value)} style={inputStyle}/></div>}
           {mode!=="forgot"&&<div style={{marginBottom:mode==="signup"?"10px":"8px"}}><label style={{fontSize:"13px",fontWeight:700,color:C.dark,display:"block",marginBottom:"4px",fontFamily:F,textTransform:"uppercase",letterSpacing:"0.05em"}} htmlFor="auth-password">{mode==="reset"?"Nouveau mot de passe":"Mot de passe"}</label><input id="auth-password" required autoComplete={mode==="login"?"current-password":"new-password"} minLength={mode==="login"?undefined:8} type="password" placeholder="••••••••" value={password} onChange={e=>setPassword(e.target.value)} style={inputStyle}/></div>}
           {mode==="login"&&<div style={{textAlign:"right",marginBottom:"16px"}}><button type="button" onClick={()=>{setMode("forgot");setError("");setSuccess("");}} style={{background:"none",border:"none",padding:0,color:C.terra,fontSize:"13px",fontWeight:700,cursor:"pointer",fontFamily:F}}>Mot de passe oublié ?</button></div>}
           {mode==="forgot"&&<p style={{fontSize:"13px",lineHeight:1.5,color:C.sub,fontFamily:F,margin:"0 0 16px"}}>Saisissez votre adresse e-mail. Vous recevrez un lien sécurisé pour choisir un nouveau mot de passe.</p>}
           {mode==="reset"&&<p style={{fontSize:"13px",lineHeight:1.5,color:C.sub,fontFamily:F,margin:"0 0 16px"}}>Choisissez au moins 8 caractères.</p>}
-          {mode==="signup"&&!giftProject&&(
+          {mode==="signup"&&!giftProject&&!trustSignup&&(
             <div style={{marginBottom:"16px"}}>
               <label style={{fontSize:"13px",fontWeight:700,color:C.dark,display:"block",marginBottom:"4px",fontFamily:F,textTransform:"uppercase",letterSpacing:"0.05em"}}>Téléphone (optionnel)</label>
               <div style={{display:"flex",gap:"6px"}}>
@@ -596,7 +600,7 @@ function LoginModal({ onClose, onLogin, initialMode="login", initialAccountType=
               <input type="checkbox" required checked={termsAccepted} onChange={e=>setTermsAccepted(e.target.checked)} style={{flexShrink:0,width:18,height:18,marginTop:2}}/>
               <span>J’accepte les <a href="/cgu.html" target="_blank" rel="noopener noreferrer" style={{color:C.terra}}>conditions d’utilisation</a>.</span>
             </label>
-            <p style={{fontFamily:F,fontSize:13,lineHeight:1.5,color:C.sub,margin:"0 0 14px"}}>Vos informations servent à gérer votre compte, vos projets et vos annonces. Consultez la <a href="/confidentialites.html" target="_blank" rel="noopener noreferrer" style={{color:C.terra}}>politique de confidentialité</a> pour connaître vos droits et nous contacter.</p>
+            <p style={{fontFamily:F,fontSize:13,lineHeight:1.5,color:C.sub,margin:"0 0 14px"}}>{trustSignup?"Vos informations servent à gérer votre compte Sokilé et votre profil privé de prestataire.":"Vos informations servent à gérer votre compte, vos projets et vos annonces."} Consultez la <a href="/confidentialites.html" target="_blank" rel="noopener noreferrer" style={{color:C.terra}}>politique de confidentialité</a> pour connaître vos droits et nous contacter.</p>
           </>}
           {error&&<div role="alert" style={{background:"#FEE2E2",color:"#DC2626",borderRadius:"8px",padding:"9px 12px",marginBottom:"12px",fontSize:"14px",fontFamily:F}}>{error}</div>}
           {success&&<div role="status" style={{background:C.successBg,color:C.success,borderRadius:"8px",padding:"9px 12px",marginBottom:"12px",fontSize:"14px",fontFamily:F}}>{success}</div>}
@@ -3080,7 +3084,9 @@ function SokileApp() {
       const session=userSessionFromAuth({user:confirmed,access_token:access,refresh_token:refresh,expires_in:expires});
       if(active&&session){
         setUser(session);
-        if(cleanGift(session.gift_project)){window.history.replaceState({},"","/cadeau");setRoute({nom:"cadeau"});}
+        if(confirmed.user_metadata?.signup_intent==="trust_provider"){
+          window.history.replaceState({},"",TRUST_PROFILE_PATH);setShowLogin(false);
+        }else if(cleanGift(session.gift_project)){window.history.replaceState({},"","/cadeau");setRoute({nom:"cadeau"});}
         else if(confirmed.user_metadata?.signup_intent==="listing"){
           setShowLogin(false);setPartnerType(session.account_type==="pro"?"pro":"particulier");setShowPartner(true);
         }
@@ -3308,6 +3314,15 @@ function SokileApp() {
 
   const inputBase = {border:`1px solid ${C.sand}`,borderRadius:"9px",padding:"11px 13px",fontSize:"15px",outline:"none",color:C.dark,fontFamily:F};
   const chipBase = (active) => ({background:active?C.forest:C.white,color:active?C.white:C.dark,border:`1px solid ${active?C.forest:C.sand}`,borderRadius:"22px",padding:"9px 16px",fontSize:"14px",fontWeight:active?700:500,cursor:"pointer",fontFamily:F,transition:"all 0.15s"});
+
+  if(isTrustProvider()&&/\.vercel\.app$/i.test(window.location.hostname))return <><style>{'body{margin:0}'}</style><TrustProviderDemo/></>;
+  if(isTrustProvider())return <>
+    <style>{'body{margin:0}'}</style>
+    <TrustProviderRoute user={user?.id&&user?.token?user:null} openAuth={mode=>setShowLogin(mode)}
+      logout={()=>{setUser(null);effacerLocal(CLE_SESSION)}} url={SUPABASE_URL} publicKey={SUPABASE_KEY}/>
+    {showLogin&&<LoginModal trustSignup initialMode={showLogin==="signup"?"signup":"login"}
+      onClose={()=>setShowLogin(false)} onLogin={u=>{setUser(u);setShowLogin(false)}}/>}
+  </>;
 
   if (['/trust','/trust/'].includes(location.pathname)) return <TrustPilot user={apercu?null:user} onLogin={setUser} LoginModal={LoginModal} countries={COUNTRIES_ANNONCES} url={SUPABASE_URL} publicKey={SUPABASE_KEY} connected={TRUST_TEST&&!apercu}/>;
 

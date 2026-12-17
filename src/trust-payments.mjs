@@ -1,6 +1,7 @@
+import {parsePrice} from './trust-money.mjs'
 // Demonstration only. No provider SDK, financial account or payment credentials.
 export function payments(ctx){
- const {root,body,open,add,action,status,api,back,estimate,isOpen}=ctx
+ const {root,body,open,add,action,status,api,back,money,isOpen}=ctx
  const demoReceipts=new Map()
  async function manage(r,a,pro){
   const job=r.kind==='mission'?r:a
@@ -15,9 +16,8 @@ export function payments(ctx){
    const phase=a.phase
    if(!['assigned','delivered','done'].includes(phase))throw Error('La mission doit d’abord être attribuée.')
    const paused=isOpen?await isOpen(r,a,pro):false
-   const parts=String(service.price||'').trim().match(/^([0-9][0-9 ,.\u00a0\u202f]*)\s+(EUR|XOF|XAF)$/)
-   const unit=parts?.[2]
-   const price=parts&&estimate(parts[1].replace(/\s/g,''),unit)
+   const price=parsePrice(service.price)
+   const unit=price?.unit
    if(!price)throw Error('Tarif indisponible.')
    if(op==='simulate'&&!demoReceipts.has(key)){
     if(pro||paused||quote.total!==price.total||quote.unit!==unit)throw Error('Actualisez le tarif de la mission.')
@@ -32,20 +32,14 @@ export function payments(ctx){
    if(!data?.simulation)throw Error('Simulation indisponible.')
    status.textContent=''
    const received=data.state!=='quote', split=data.state==='split'
-   const scale=data.unit==='EUR'?100:1
-   const fmt=minor=>(minor/scale).toLocaleString('fr-FR',{minimumFractionDigits:scale===100?2:0})+' '+(scale===100?'€':data.unit)
    pane.replaceChildren()
    root.querySelector('#title').textContent=received?'Reçu de simulation':confirm?'Confirmer la simulation ?':'Tarif de la prestation'
    action(pane,confirm?'‹ Modifier mon choix':'‹ Retour',()=>confirm?draw(data):back(r,a,pro),'back')
    add(pane,'b',r.sector+' · '+job.city)
    add(pane,'p',(service.profile?.alias||'Prestataire')+' · Une intervention','hint')
+   money.selector(pane)
    const quote=add(pane,'div','','quote')
-   for(const [name,value] of [['Prix client',data.total],['Commission · 20 %',data.fee],[pro?'Votre part':'Part du prestataire',data.net]]){
-    const row=add(quote,'div','','row')
-    row.style.flexWrap='wrap'
-    add(row,'span',name)
-    add(row,'b',fmt(value))
-   }
+   money.quote(quote,data.unit,r.country,data,pro)
    if(received){
     const receipt=add(pane,'div','','tile')
     add(receipt,'b',split?'Répartition simulée après validation':'Règlement simulé')

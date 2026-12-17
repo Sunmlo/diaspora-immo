@@ -160,6 +160,30 @@
  #trust dialog{padding-bottom:max(20px,env(safe-area-inset-bottom))}
 }
 @media(max-width:360px){#trust .hub-item,#trust .thread-tools .hub-item{font-size:12px}#trust .brand{font-size:20px}#trust .current-mission{padding:14px}}
+#trust .fx-entry{align-items:end;grid-template-columns:1fr 1fr}
+#trust .fx-entry label{margin-bottom:5px}
+#trust dialog label.fx-selector{display:flex;align-items:center;justify-content:space-between;font-size:14px;gap:8px;margin:12px 0}
+#trust .fx-unit{width:auto;max-width:62%;font-size:14px;font-weight:600;line-height:1.35;border-radius:12px;border-color:#b4d7c6;background:#f4faf6;color:#124733;margin:0;padding:9px;cursor:pointer}
+#trust .fx-output{color:#006747;overflow-wrap:anywhere}
+#trust .fx-price{padding:9px 0;font-size:14px;overflow-wrap:anywhere}
+#trust .fx-price strong{font-size:17px}
+#trust .fx-price .fx-output{margin-top:3px}
+#trust .fx-line{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:3px;padding:2px 0}
+#trust .fx-line b,#trust .quote b{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#trust .fx-source{display:block;font-size:12px;color:#4b6a5a;line-height:1.3}
+#trust .quote .row{flex-wrap:wrap}
+#trust .fx-breakdown .fx-output{margin:8px 0;padding:10px 12px;border-radius:10px;background:white}
+#trust .fx-breakdown .fx-source{margin-top:4px}
+#trust .current-mission .fx-price{margin:6px 0}
+#trust .current-mission .fx-output{color:#95f6c6}
+#trust .current-mission .fx-source{color:#d6f7e9}
+#trust .current-mission .fx-line{font-size:18px}
+@media(max-width:365px){#trust .fx-entry{grid-template-columns:1fr}#trust dialog .fx-entry label{margin:6px 0}#trust .fx-unit{max-width:56%}}
+#trust .payment-demo>small{display:block;margin:10px 0 4px;line-height:1.45}
+#trust dialog .payment-demo>.btn{display:block;width:100%;margin-top:14px}
+#trust .payment-demo .fx-source{margin-top:6px}
+#trust .payment-demo>.hint{margin:2px 0 12px}
+#trust .payment-demo .fx-output{padding:10px 12px}
 </style>
 <div id="trust">
 <header class="wrap row"><a class="brand" href="/trust">Sokilé <span>Trust</span></a><button id="work">Proposer mes services</button><button id="alerts" aria-label="Notifications"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 10a7 7 0 0 1 14 0c0 3 1 5 2 7H3c1-2 2-4 2-7M10 21h4"/></svg><span hidden></span></button><button id="mine" aria-label="Mon espace"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21q0-7 8-7t8 7"/></svg><span>Mon espace</span></button></header>

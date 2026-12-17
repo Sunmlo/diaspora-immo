@@ -22,20 +22,14 @@ const sectors = [
  ['Représentation locale','Rencontrer des partenaires sur un salon.'],
  ['Autres missions','Expliquer un besoin particulier.']
 ]
-// Indicative only. No charges or transfers are initiated by the pilot.
-export function estimate(raw,unit){
- const input=raw.trim().replace(',','.')
- const scale=unit==='EUR'?100:1
- if(!['EUR','XOF','XAF'].includes(unit)||!(/^[0-9]{1,9}([.][0-9]{1,2})?$/.test(input))||(scale===1&&input.includes('.')))return null
- const total=Math.round(Number(input)*scale)
- if(total<5)return null
- const fee=Math.round(total/5)
- return {total,fee,net:total-fee,scale}
-}
+import {estimate,isCfa,localUnit,labels} from './trust-money.mjs'
+import {currencyDisplay} from './trust-display.mjs'
+export {estimate}
 export function mount(root, countries, api) {
  const $=q=>root.querySelector(q), dialog=$('dialog'), body=$('#body'), status=$('.status')
  const options=list=>list.map(x=>`<option>${x}</option>`).join('')
  const sample=[]
+ const money=currencyDisplay(root,add)
  let epoch=0
  function open(title){
    epoch++
@@ -136,8 +130,8 @@ export function mount(root, countries, api) {
   <label>Mobilité et frais de déplacement<input required name="mobility" maxlength="120" placeholder="Ex. 20 km, transport inclus"></label>
   <label>Outils maîtrisés<input required name="tools" maxlength="120" placeholder="Photos, GPS, tableur…"></label>`:''}
   <label>${pro?'Compétences, expérience et disponibilités':'Instructions, dates et compte rendu attendu'}<textarea rows="4" name="details" minlength="20" maxlength="1600" required placeholder="${pro?'Ex. Technicienne agricole, disponible le samedi…':'Ex. Deux visites par mois et un relevé des quantités…'}"></textarea></label>
-  </div><div class="part"><div class="pair"><label>Prix client par intervention<input name="price" inputmode="decimal" maxlength="12" required placeholder="Ex. 100"></label>
-  <label>Devise<select name="unit"><option>EUR</option><option id="local" disabled>FCFA</option></select></label></div>
+  </div><div class="part"><div class="pair fx-entry"><label>Prix par intervention<input name="price" inputmode="decimal" maxlength="16" required placeholder="Ex. 100"></label>
+  <label>Devise du prix<select name="unit"></select></label></div>
   <div class="quote" aria-live="polite"></div>
   <small>Ne saisissez ni coordonnées, ni adresse exacte, ni document personnel. ${api?'Votre demande sera liée à votre compte Sokilé pour examen.':'Utilisez des données fictives.'}</small>
   </div><div class="actions"><button type="button" id="prev">Retour</button><button class="btn">Continuer</button></div></form>
@@ -147,19 +141,33 @@ export function mount(root, countries, api) {
   f.elements.details.value=prefill
   if(index!=null) f.elements.sector.selectedIndex=index+1
   const review=$('.review'), quote=f.querySelector('.quote')
+  let lastCountry
   function refresh(){
    const country=f.elements.country.value
-   const local=$('#local')
-   local.disabled=!country
-   local.textContent=!country?'FCFA':['Cameroun','Gabon','Tchad','Centrafrique','Congo'].includes(country)?'XAF':'XOF'
-   const unit=f.elements.unit.value
+   const local=localUnit(country)
+   const select=f.elements.unit
+   if(country!==lastCountry){
+    const previous=select.value
+    const suggest=pro||isCfa(money.preferred())?local:money.preferred()
+    const next=lastCountry&&previous?(isCfa(previous)?local:previous):suggest
+    select.replaceChildren()
+    for(const code of [local,'EUR','CAD','GBP','USD','CHF'].filter(Boolean)){
+     const option=add(select,'option',isCfa(code)?code+' · FCFA':code+' · '+labels[code])
+     option.value=code
+    }
+    select.value=next||'EUR'
+    lastCountry=country
+   }
+   const unit=select.value
+   f.elements.price.placeholder=isCfa(unit)?'Ex. 25 000':'Ex. 100'
+   f.elements.price.inputMode=isCfa(unit)?'numeric':'decimal'
    const amount=estimate(f.elements.price.value,unit)
    if(!amount){
-    quote.textContent='Simulation de commission à 20 %. '+(unit==='EUR'?'Saisissez un prix positif en euros (2 décimales maximum).':'Saisissez un prix en francs CFA entiers.')
+    quote.textContent=isCfa(unit)?'Francs CFA entiers, à partir de 5 '+unit+'.':'À partir de 0,05 '+unit+', deux décimales au maximum.'
     return null
    }
-   const fmt=v=>(v/amount.scale).toLocaleString('fr-FR',{minimumFractionDigits:unit==='EUR'?2:0})+' '+(unit==='EUR'?'€':unit)
-   quote.innerHTML=[['Prix client',amount.total],['Commission simulée · 20 %',amount.fee],['Part du prestataire',amount.net]].map(([label,v])=>`<div class="row"><span>${label}</span><b>${fmt(v)}</b></div>`).join('')+'<small>Simulation sans paiement · Hors frais et fiscalité.</small>'
+   money.quote(quote,unit,country,amount,pro)
+   add(quote,'small','Simulation sans paiement · Hors frais, change et fiscalité.')
    return (amount.total/amount.scale)+' '+unit
   }
   f.oninput=refresh
@@ -199,7 +207,7 @@ export function mount(root, countries, api) {
    if(!data.city||data.details.length<20){status.textContent='Précisez la ville et ajoutez au moins 20 caractères de description.';return}
    data.price=refresh()
    delete data.unit
-   if(!data.price){status.textContent='Montant invalide. Minimum 0,05 EUR ou 5 FCFA.';return}
+   if(!data.price){status.textContent='Montant invalide. '+quote.textContent;return}
    if(pro){
     data.profile={}
     for(const key of ['alias','training','languages','mobility','tools']){
@@ -602,12 +610,14 @@ export function mount(root, countries, api) {
     if(!r.accepting){
      open('Partager cette mission ?')
      add(body,'p','Les prestataires inscrits dans ce pays et ce secteur verront la ville, le budget, la fréquence et vos instructions. Retirez toute coordonnée privée avant le dépôt.')
-     add(body,'p',[r.city,r.frequency,r.price,r.details].join(' · '),'tile')
+     add(body,'p',[r.city,r.frequency,r.details].join(' · '),'tile')
+     money.price(body,r.price,r.country)
      action(body,'Confirmer l’ouverture',async()=>{await match(r,'open');r.accepting=true;await panel(r)})
      action(body,'Annuler',()=>panel(r),'back')
     }else return match(r,'close').then(()=>{r.accepting=false;return panel(r)})
    },'back')
   }
+  money.selector(body)
   const rows=await match(r,'list')
   if(run!==epoch)return
   if(!rows.length)add(body,'p',pro?'Aucune mission dans ce pays et ce secteur pour le moment.':'Aucune candidature reçue.','tile')
@@ -615,7 +625,7 @@ export function mount(root, countries, api) {
    const el=add(body,'article','','tile candidate')
    add(el,'small',{assigned:'En cours',delivered:'À valider',done:'Terminée'}[a.phase]||(a.shortlisted?'Présélectionné':pro?(a.applied?'Candidature envoyée':'Mission ouverte'):'Profil déclaratif'))
    add(el,'h3',pro?a.city:a.profile?.alias||'Prestataire')
-   add(el,'b',a.price?a.price+' / intervention':'Tarif à préciser')
+   money.price(el,a.price,r.country)
    if(!pro)add(el,'p',a.city+' · '+a.frequency)
    else add(el,'p',a.frequency+(a.accepting?'':' · Candidatures fermées'))
    for(const line of profileLines(a.profile).slice(1))add(el,'p',line)
@@ -627,14 +637,15 @@ export function mount(root, countries, api) {
     if(op==='apply'){
      open('Envoyer ma candidature ?')
      add(body,'p','Le client recevra votre profil, votre expérience et votre tarif. Aucune réservation à ce stade.')
-     add(body,'p',[...profileLines(r.profile),r.details,r.price].filter(Boolean).join(' · '),'tile')
+     add(body,'p',[...profileLines(r.profile),r.details].filter(Boolean).join(' · '),'tile')
+     money.price(body,r.price,r.country)
      action(body,'Envoyer ma candidature',async()=>{await match(r,op,a.id);await panel(r)})
      action(body,'Retour',()=>panel(r),'back')
     }else{await match(r,op,a.id);await panel(r)}
    })
   }
  }
- const ctx={root,body,open,add,action,status,api,back:mine,estimate,
+ const ctx={root,body,open,add,action,status,api,back:mine,estimate,money,
   appointment(job,svc,client,text){
    if(api)return
    const mission=job===pilot.id?pilot:demoMission
@@ -670,12 +681,14 @@ export function mount(root, countries, api) {
   notices.simulate('message',()=>thread(pilot,pilotCandidate,false))
  }
  function dashboard(staff,total){
+  money.selector(body,'Devise d’affichage')
   if(!api){
    $('.tag').textContent='Démo privée · Sans paiement'
    const tile=add(body,'div','','current-mission')
    add(tile,'small','AGRICULTURE   /   SÉNÉGAL')
    add(tile,'h3','Suivi d’irrigation à Mbour')
    add(tile,'p','Awa D. · '+({assigned:'En cours',delivered:'À valider',done:'Terminée'}[pilotCandidate.phase]))
+   money.price(tile,pilotCandidate.price,pilot.country)
    action(tile,'Suivre une mission',()=>thread(pilot,pilotCandidate,true))
    const tools=add(body,'div','','hub-tools')
    action(tools,'Agenda',()=>calendar({...ctx,back:mine}).book(pilot,pilotCandidate),'hub-item')
@@ -718,9 +731,10 @@ export function mount(root, countries, api) {
    for(const r of rows){
     const card=document.createElement('article')
     card.className='tile'
-    for(const text of [r.kind==='service'?'Prestation':'Mission',r.sector+' · '+r.city+', '+r.country,r.frequency+(r.price?' · '+r.price:''),...profileLines(r.profile),r.details,api?(r.accepting?'Ouverte':'Privé'):'Simulation']){
+    for(const text of [r.kind==='service'?'Prestation':'Mission',r.sector+' · '+r.city+', '+r.country,r.frequency,...profileLines(r.profile),r.details,api?(r.accepting?'Ouverte':'Privé'):'Simulation']){
      const p=document.createElement('p');p.textContent=text;p.style.overflowWrap='anywhere';card.append(p)
     }
+    if(r.price)money.price(card,r.price,r.country)
     if(r.kind==='service'){
      action(card,'Mes disponibilités',()=>planner.manage(r),'back')
      action(card,'Mes vérifications',()=>checksUI.manage(r),'back')
@@ -749,5 +763,5 @@ export function mount(root, countries, api) {
   demo.hidden=false
   demo.onclick=()=>panel(demoMission)
  }
- return {sync:notices.sync,stop:()=>{epoch++;notices.stop();dialog.close()}}
+ return {sync:notices.sync,stop:()=>{epoch++;notices.stop();money.stop();dialog.close()}}
 }
