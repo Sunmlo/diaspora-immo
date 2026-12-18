@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { checkInstantlyApi } from '../scripts/check-instantly-api.mjs';
 import { Readable } from 'node:stream';
 import {
   readConfig, authenticate, normalizeWake, normalizeEmail, explicitRefusal,
@@ -75,12 +76,49 @@ test('only API evidence reaches CRM; forged payload content and URLs have no eff
     }});
   assert.equal(result.statusCode,200); assert.equal(calls.length,2);
   assert.equal(calls[0].options.method,'GET'); assert.equal(calls[0].options.redirect,'error');
+  assert.equal(calls[0].options.headers['User-Agent'],'SokileIntegration/1.0');
+  assert.equal(calls[1].options.headers['User-Agent'],undefined);
   assert.match(calls[1].url,/\/rpc\/sokile_instantly_record_event$/);
   const metadata=JSON.parse(calls[1].options.body).payload;
   assert.equal(metadata.state,'received'); assert.equal(metadata.provider_email_id,id(3));
   assert.equal(metadata.occurred_at,'2026-12-09T13:00:00.000Z');
   for(const privateText of ['Unsubscribe me','Private subject','Can you explain','private.example.com']) assert.ok(!calls[1].options.body.includes(privateText));
   assert.deepEqual(result.body,{ok:true});
+});
+
+test('Instantly requests identify the integration, including the permitted block-list POST',async()=>{
+  const calls=[];
+  const client=createInstantlyClient({key:'fixture-api-key',fetchImpl:async(url,options)=>{
+    calls.push({url:String(url),options}); return response({});
+  }});
+  await client.createBlock(lead);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].options.method,'POST');
+  assert.equal(calls[0].options.headers['User-Agent'],'SokileIntegration/1.0');
+});
+
+test('manual diagnostic makes one fixed read and reveals no credentials or provider objects',async()=>{
+  const calls=[];
+  const result=await checkInstantlyApi({env,fetchImpl:async(url,options)=>{
+    calls.push({url,options}); return response({items:[{url:'https://private.example.com/secret'}]});
+  }});
+  assert.deepEqual(result,{ok:true,status:200,returned_items:1});
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].url,'https://api.instantly.ai/api/v2/webhooks?limit=1');
+  assert.equal(calls[0].options.method,'GET');
+  assert.equal(calls[0].options.redirect,'error');
+  assert.equal(calls[0].options.headers['User-Agent'],'SokileIntegration/1.0');
+  assert.equal(calls[0].options.headers.Authorization,'Bearer fixture-api-key');
+  assert.ok(calls[0].options.signal instanceof AbortSignal);
+  let attempts=0;
+  const denied=await checkInstantlyApi({env,fetchImpl:async()=>{
+    attempts++; return response({secret:'private'},403,{'cf-ray':'abc123-CDG'});
+  }});
+  assert.deepEqual(denied,{ok:false,status:403,ray:'abc123-CDG'});
+  assert.equal(attempts,1);
+  assert.deepEqual(await checkInstantlyApi({env:{},fetchImpl:()=>{throw Error('must not fetch');}}),{ok:false,code:'credential_unavailable'});
+  assert.deepEqual(await checkInstantlyApi({env,fetchImpl:()=>{throw Error('secret in error');}}),{ok:false,code:'request_failed'});
+  assert.deepEqual(await checkInstantlyApi({env,fetchImpl:async()=>response({})}),{ok:false,status:200,code:'unexpected_response'});
 });
 
 test('provider workspace, campaign, sender, recipient and account must all match',()=>{
@@ -217,3 +255,4 @@ test('429 retry-after and provider/database failures are redacted and never ackn
   const thrown=await request(undefined,{fetchImpl:async()=>{throw Error('fixture-api-key private transport detail');}});
   assert.deepEqual(thrown.body,{error:'temporarily_unavailable'});
 });
+
