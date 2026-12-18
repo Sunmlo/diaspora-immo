@@ -2,12 +2,18 @@
 // to the server are ISO UTC; viewer times use the device's own time zone.
 const calendarDemos=new WeakMap()
 
+export const fieldOffset=country=>['Bénin','Cameroun','Centrafrique','Congo','Gabon','Niger','Tchad'].includes(country)?3600000:0
+
+export function demoReservations(root){
+ return (calendarDemos.get(root)?.slots||[]).filter(s=>s.booking).map(s=>({...s}))
+}
+
 export function calendar(ctx){
   const {root,body,open,add,action,status,api,back}=ctx
   const hour=3600000
   const pad=n=>String(n).padStart(2,'0')
   const clock=n=>pad(Math.floor(n/60))+':'+pad(n%60)
-  const offset=country=>['Bénin','Cameroun','Centrafrique','Congo','Gabon','Niger','Tchad'].includes(country)?hour:0
+  const offset=fieldOffset
   const fieldTime=(instant,shift)=>new Date(instant+shift).toISOString()
   const day=(instant,shift)=>fieldTime(instant,shift).slice(0,10)
   const duration=n=>({30:'30 min',60:'1 h',90:'1 h 30',120:'2 h'})[n]

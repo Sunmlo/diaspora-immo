@@ -1,3 +1,4 @@
+import {recurring,visits} from './trust-visits.mjs'
 import {calendar} from './trust-calendar.mjs'
 import {payments} from './trust-payments.mjs'
 import {checks} from './trust-checks.mjs'
@@ -37,7 +38,7 @@ export function mount(root, countries, api) {
    $('#title').textContent=title
    body.replaceChildren()
    status.textContent=''
-   dialog.showModal()
+   if(!dialog.open)dialog.showModal()
    dialog.scrollTop=0
  }
  $('#close').onclick=()=>dialog.close()
@@ -461,6 +462,8 @@ export function mount(root, countries, api) {
   const refresh=()=>thread(r,a,pro)
   const run=epoch
   const {phase,events}=await send('thread')
+  const mission=pro&&!demo?a:r
+  const ongoing=recurring(mission.frequency)
   const assigned=['assigned','delivered','done'].includes(phase)
   const support=disputes({...ctx,back:refresh})
   const blocked=phase==='delivered'&&!pro&&mode==='message'&&await support.isOpen(r,a)
@@ -483,6 +486,11 @@ export function mount(root, countries, api) {
    if(phase!=='done'){
     if(pro)action(tools,'Disponibilités',()=>agenda.manage(demo?{...a,country:r.country,sector:r.sector}:r),'hub-item')
     else action(tools,'Agenda',()=>agenda.book(r,a),'hub-item')
+   }
+   if(ongoing){
+    const key={job:mission.id,svc:mission===r?a.id:r.id,pro,city:mission.city,sector:r.sector,country:r.country}
+    action(tools,'Mes visites',()=>logbook.show(key,refresh),'hub-item')
+    tools.classList.add('with-visits')
    }
    action(tools,'Règlement',()=>funds.manage(r,a,pro),'hub-item')
    action(tools,'Litiges',()=>support.manage(r,a,pro),'hub-item')
@@ -509,7 +517,7 @@ export function mount(root, countries, api) {
    if(a.stars)add(body,'p','Note de la mission · '+a.stars+'/5','context')
    return
   }
-  if(mode==='message'&&phase==='assigned'&&pro)action(body,'Rédiger le compte rendu',()=>thread(r,a,pro,'report'))
+  if(mode==='message'&&phase==='assigned'&&pro)action(body,ongoing?'Rédiger le bilan final':'Rédiger le compte rendu',()=>thread(r,a,pro,'report'))
   if(mode==='message'&&phase==='delivered'&&!pro&&last){
    const buttons=add(body,'div','','decide')
    if(blocked)add(buttons,'p','Validation en attente de médiation.','hold')
@@ -530,6 +538,7 @@ export function mount(root, countries, api) {
   const photos=[]
   let loading=false
   if(mode==='report'){
+   if(ongoing)add(body,'p','Le bilan final arrête la saisie des visites et passe la mission en validation. Pour un point intermédiaire, ouvrez Mes visites.','hint')
    add(body,'small','20 caractères minimum. Photos privées, hors portfolio.')
    const strip=add(body,'div','','strip')
    const upload=add(body,'input','')
@@ -655,6 +664,13 @@ export function mount(root, countries, api) {
    notices.simulate('message',()=>thread(mission,candidate,client),mission.sector,mission.city)
   }
  }
+ const logbook=visits({...ctx,compress,photo,simulateMessage:ctx.appointment,
+  missionFor({job,svc}){
+   const mission=job===pilot.id?pilot:demoMission
+   const candidate=synthetic.get(job)?.find(row=>row.id===svc)
+   return {...mission,phase:candidate?.phase}
+  }
+ })
  const checksUI=checks(ctx)
  const mediator=disputes(ctx)
  const funds=payments({...ctx,back:(r,a,pro)=>thread(r,a,pro),isOpen:mediator.isOpen})
@@ -682,6 +698,7 @@ export function mount(root, countries, api) {
  }
  function dashboard(staff,total){
   money.selector(body,'Devise d’affichage')
+  logbook.reminders(add(body,'div',''),mine)
   if(!api){
    $('.tag').textContent='Démo privée · Sans paiement'
    const tile=add(body,'div','','current-mission')
@@ -690,6 +707,7 @@ export function mount(root, countries, api) {
    add(tile,'p','Awa D. · '+({assigned:'En cours',delivered:'À valider',done:'Terminée'}[pilotCandidate.phase]))
    money.price(tile,pilotCandidate.price,pilot.country)
    action(tile,'Suivre une mission',()=>thread(pilot,pilotCandidate,true))
+   action(tile,'Mes visites',()=>logbook.show({...pilot,job:pilot.id,svc:pilotCandidate.id,pro:true},mine),'back')
    const tools=add(body,'div','','hub-tools')
    action(tools,'Agenda',()=>calendar({...ctx,back:mine}).book(pilot,pilotCandidate),'hub-item')
    action(tools,'Règlement',()=>funds.manage(pilot,pilotCandidate,false),'hub-item')

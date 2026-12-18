@@ -45,7 +45,7 @@
 #trust .steps{height:5px;border-radius:8px;background:#e6f4ee;overflow:hidden}
 #trust .steps div{height:100%;background:#21bb7b}
 #trust .status{color:#97381f}
-#trust dialog{border:0;border-radius:18px;color:inherit;width:min(570px,95vw);max-height:90dvh;padding:25px;background:var(--paper)}
+#trust dialog{border:0;border-radius:18px;color:inherit;width:min(570px,95vw);max-height:90vh;max-height:90dvh;padding:25px;background:var(--paper)}
 #trust dialog::backdrop{background:#09231bba}
 #trust label{font-size:14px;font-weight:bold;display:block;margin:11px 0}
 #trust :is(input,textarea,select){display:block;width:100%;min-width:0;background:white;color:#163e30;padding:10px;border:1px solid #b2b9ad;border-radius:8px;font-size:16px;font-weight:400;margin-top:4px;cursor:auto}
@@ -88,7 +88,7 @@
 #trust #need{font-size:13px}
 #trust #quick{grid-template-columns:1fr;gap:9px;margin-top:14px}
 #trust #quick button{padding:14px}
-#trust dialog{padding:19px;border-radius:20px 20px 0 0;margin:auto auto 0;width:100%;max-width:100%;max-height:95dvh}
+#trust dialog{padding:19px;border-radius:20px 20px 0 0;margin:auto auto 0;width:100%;max-width:100%;max-height:95vh;max-height:95dvh}
 #trust .actions .btn{flex:1;text-align:center}
 }
 
@@ -113,7 +113,7 @@
 #trust #testReview{padding:12px;color:#006449}
 
 #trust #tryThread{color:#006449;padding:12px}
-#trust dialog .stream{padding:10px 0;margin:6px 0;max-height:32dvh;overflow:auto;overscroll-behavior:contain}
+#trust dialog .stream{padding:10px 0;margin:6px 0;max-height:32vh;max-height:32dvh;overflow:auto;overscroll-behavior:contain}
 #trust .stream article{width:88%;padding:10px 14px;border-radius:16px;margin-bottom:8px;overflow-wrap:anywhere;white-space:pre-wrap;font-size:15px}
 #trust .stream small{display:block;font-size:12px;margin-bottom:4px}
 #trust .stream .sent{background:#d7fae6;margin-left:auto;border-bottom-right-radius:4px}
@@ -184,6 +184,19 @@
 #trust .payment-demo .fx-source{margin-top:6px}
 #trust .payment-demo>.hint{margin:2px 0 12px}
 #trust .payment-demo .fx-output{padding:10px 12px}
+#trust .thread-tools.with-visits{grid-template-columns:repeat(2,minmax(0,1fr))}
+#trust .thread-tools.with-visits button,#trust .visits button,#trust .visit-reminder button,#trust .current-mission .back{min-height:44px}
+#trust dialog .current-mission .back{color:#abfcd3;width:100%}
+#trust .visits .btn{width:100%}
+#trust .visits .hint{margin:6px 0 12px}
+#trust .visits :is(input,textarea){max-width:100%;min-width:0}
+#trust .visits [aria-invalid=true]{border:2px solid #993510}
+#trust .visit-note,#trust .visit-reminder,#trust .visit-success{border:1px solid #cce4da;border-radius:14px;padding:14px;margin:12px 0;background:#f1fcf6;overflow-wrap:anywhere}
+#trust .visit-note{background:white}
+#trust .visit-note time{display:block;color:#006047;font-weight:700;margin-bottom:6px}
+#trust .visit-note p{white-space:pre-wrap}
+#trust .visit-success{color:#094d32;font-weight:650}
+#trust .visit-reminder .back{padding-bottom:0}
 </style>
 <div id="trust">
 <header class="wrap row"><a class="brand" href="/trust">Sokilé <span>Trust</span></a><button id="work">Proposer mes services</button><button id="alerts" aria-label="Notifications"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 10a7 7 0 0 1 14 0c0 3 1 5 2 7H3c1-2 2-4 2-7M10 21h4"/></svg><span hidden></span></button><button id="mine" aria-label="Mon espace"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21q0-7 8-7t8 7"/></svg><span>Mon espace</span></button></header>

@@ -14,6 +14,14 @@ def api(data):
  return ret
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox'])
+ for width in [320,390]:
+  demo=b.new_page(viewport={'width':width,'height':780},locale='fr-FR')
+  demo.set_content('<!doctype html><html lang="fr"><body><div id="root"></div></body></html>')
+  demo.evaluate('window.visitDemo=true')
+  demo.add_script_tag(content=script)
+  demo.locator('#mine').wait_for()
+  print(demo.evaluate('window.testVisits()'))
+  demo.close()
  def page(n):
   tab=b.new_page(viewport={'width':390,'height':844},timezone_id='Europe/Paris',locale='fr-FR')
   tab.set_default_timeout(7500)
