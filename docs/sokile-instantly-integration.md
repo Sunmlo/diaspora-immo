@@ -12,10 +12,21 @@ sont stockés comme paramètres sensibles sur Vercel. Le raccordement reste
 désactivé (`SOKILE_INSTANTLY_ENABLED=false`) ; aucun webhook ni événement n'a été
 créé.** Les lectures API ont été refusées par Cloudflare : HTTP 403, erreur 1010,
 `browser_signature_banned`, avec `retryable=false` et `owner_action_required`.
-Les tentatives sont arrêtées ; la résolution relève du propriétaire et du
-fournisseur, sans changement d'agent utilisateur, de chemin ou de relais pour
-contourner le refus. Le checkpoint privé `instantly_server_integration` doit
-refléter ce blocage API, distinct du suivi existant `instantly_email`.
+Le 18 décembre, la réponse officielle du support Instantly (Petar, 9 décembre,
+relance le 10) a été relue : leur équipe technique prescrit explicitement
+`User-Agent: SokileIntegration/1.0` avec la clé existante, sans imitation de
+navigateur. Cette configuration est désormais utilisée par le client serveur.
+La recette autorisée est une seule lecture `GET /api/v2/webhooks?limit=1`.
+En cas de nouveau refus, arrêter et transmettre au support le statut, l'heure et
+le Ray ID ; ne pas changer de clé, de chemin ou de relais.
+
+Le script manuel `node scripts/check-instantly-api.mjs` réalise uniquement cette
+lecture depuis le serveur disposant déjà du secret. Il ne journalise ni clé,
+ni corps de réponse, ni URL privée, et ne crée aucun webhook. Il n'est pas ajouté
+au build habituel ou à une tâche récurrente. Son succès doit être relu avant de
+poursuivre la configuration ; il ne valide pas à lui seul la synchronisation.
+Le checkpoint privé `instantly_server_integration` conserve le résultat réel,
+distinct du suivi navigateur `instantly_email`.
 
 Les résultats de déploiement et de recette réelle doivent être inscrits dans ce
 checkpoint avant de déclarer ce canal actif. Les tests locaux ne prouvent ni

@@ -109,12 +109,16 @@ async function jsonResponse(response) {
   return value;
 }
 
+// Instantly support's explicit client configuration, confirmed 9 December 2026.
+// Identify this integration honestly; do not impersonate a browser.
+export const INSTANTLY_USER_AGENT = 'SokileIntegration/1.0';
+
 export function createInstantlyClient({ key, fetchImpl = fetch }) {
   async function call(path, { query = {}, body } = {}) {
     const url = new URL(path, API);
     for (const [k,v] of Object.entries(query)) if (v != null) url.searchParams.set(k,String(v));
     return jsonResponse(await fetchImpl(url, { method: body === undefined ? 'GET' : 'POST', redirect:'error',
-      headers: { Authorization:`Bearer ${key}`, ...(body === undefined ? {} : {'Content-Type':'application/json'}) },
+      headers: { Authorization:`Bearer ${key}`, 'User-Agent':INSTANTLY_USER_AGENT, ...(body === undefined ? {} : {'Content-Type':'application/json'}) },
       ...(body === undefined ? {} : {body:JSON.stringify(body)}), signal:AbortSignal.timeout(10000) }));
   }
   async function* pages(path, query, body) {
@@ -272,3 +276,4 @@ export function createInstantlyWebhookHandler({env=process.env,fetchImpl=fetch,n
     }
   };
 }
+
