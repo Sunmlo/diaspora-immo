@@ -36,7 +36,7 @@ const fieldInfo=(key,company)=>company&&companyFields[key]||fields[key]
 const steps = [
   ['Votre activité', ['alias','country','city','sector']],
   ['Vos compétences', ['training','languages','tools','details']],
-  ['Vos conditions', ['mobility','frequency','price','unit']],
+  ['Vos conditions', ['mobility','frequency','unit','price']],
   ['Vérifiez votre profil', []]
 ]
 const outputKeys = Object.keys(fields).filter(k=>k!=='unit')
@@ -172,6 +172,7 @@ function Editor({rpc,loadProfile,saveProfile,savePhoto,deleteProfile,privacyUrl}
         next.unit=localUnit(value)||''
         if(next.unit!==current.unit)next.price=''
       }
+      if(name==='unit'&&value!==current.unit)next.price=''
       return next
     })
     setErrors(current=>({...current,[name]:null,...(name==='unit'?{price:null}:{})}))
@@ -241,7 +242,7 @@ function Editor({rpc,loadProfile,saveProfile,savePhoto,deleteProfile,privacyUrl}
     const props={
       id:'stp-'+key,name:key,value:form[key],required:true,
       'aria-invalid':Boolean(errors[key]),
-      'aria-describedby':errors[key]?'stp-err-'+key:key==='details'?'stp-count':undefined,
+      'aria-describedby':errors[key]?'stp-err-'+key:key==='details'?'stp-count':key==='unit'?'stp-unit-hint':undefined,
       onChange:e=>change(key,e.target.value)
     }
     return <div key={key} className={'stp-control stp-'+key}>
@@ -255,6 +256,7 @@ function Editor({rpc,loadProfile,saveProfile,savePhoto,deleteProfile,privacyUrl}
       </> : key==='price' ?
         <input {...props} inputMode={foreign.includes(form.unit)?"decimal":"numeric"} maxLength="18" placeholder="Montant"/> :
         <input {...props} type="text" maxLength={max} minLength={config} placeholder={placeholder}/>}
+      {key==='unit'&&<small id="stp-unit-hint">Changer la devise réinitialise le montant.</small>}
       {errors[key]&&<small className="stp-error" role="alert" id={'stp-err-'+key}>{errors[key]}</small>}
     </div>
   }
@@ -264,7 +266,7 @@ function Editor({rpc,loadProfile,saveProfile,savePhoto,deleteProfile,privacyUrl}
       <span className="stp-private"><Lock/> Profil privé</span>
       {mode==='edit'&&<small>Étape {step+1} sur 4</small>}
     </div>
-    {mode==='edit'&&<div className="stp-track" aria-hidden="true">
+    {mode==='edit'&&<div className="stp-track" role="progressbar" aria-label="Progression du profil" aria-valuemin={1} aria-valuemax={4} aria-valuenow={step+1}>
       {steps.map(([name],i)=><span className={i<=step?'stp-filled':''} key={name}/>)}
     </div>}
     <h1 id="stp-title" tabIndex="-1" ref={title}>{heading[mode]}</h1>
@@ -363,7 +365,7 @@ export function TrustProvider({rpc,clientOpen=false,user,openAuth,loadProfile,sa
       <a aria-current={clientMode?'page':undefined} href="/trust/prestataire?demande=1">Demander un service</a>
     </nav>}
     <main className="stp-stage">
-      {user&&clientMode?<TrustClient client={client} back={()=>location.assign('/trust/prestataire')} {...{countries,sectors}}/>:
+      {user&&clientMode?<TrustClient key={user.id||user.email} client={client} back={()=>location.assign('/trust/prestataire')} {...{countries,sectors}}/>:
        user?<Editor key={user.id||user.email} {...{rpc,loadProfile,saveProfile,savePhoto,deleteProfile,privacyUrl}}/>:
       <section className="stp-card stp-intro">
         <div className="stp-image" aria-hidden="true"/>

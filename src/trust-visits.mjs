@@ -40,6 +40,16 @@ export function visits({root,body,open,add,action,status,api,compress,photo,simu
    }
   }catch{if(body.contains(host))add(host,'p','Rappels indisponibles. Rouvrez votre espace pour réessayer.','hint')}
  }
+ function demoList(pair){
+   const notes=history.filter(n=>owned(n,pair)).sort((a,b)=>Date.parse(b.starts)-Date.parse(a.starts))
+   const slots=demoReservations(root).filter(s=>owned(s,pair)&&!notes.some(n=>n.booking===s.booking))
+    .sort((a,b)=>Date.parse(a.starts)-Date.parse(b.starts))
+   return {phase:missionFor(pair)?.phase,notes,slots}
+  }
+ async function pending(pair){
+  const data=api?await api({op:'list',...pair},'visits'):demoList(pair)
+  return data.slots.length
+ }
  async function show(key,back,notice=''){
   const {job,svc,pro,country,city,sector}=key
   const pair={job,svc}
@@ -59,16 +69,10 @@ export function visits({root,body,open,add,action,status,api,compress,photo,simu
   const title=root.querySelector('#title')
   title.tabIndex=-1
   title.focus({preventScroll:true})
-  const data=api?await call('list'):demoList()
+  const data=api?await call('list'):demoList(pair)
   if(!active())return
   const writable=pro&&data.phase==='assigned'
   const {notes,slots}=data
-  function demoList(){
-   const notes=history.filter(n=>owned(n,pair)).sort((a,b)=>Date.parse(b.starts)-Date.parse(a.starts))
-   const slots=demoReservations(root).filter(s=>owned(s,pair)&&!notes.some(n=>n.booking===s.booking))
-    .sort((a,b)=>Date.parse(a.starts)-Date.parse(b.starts))
-   return {phase:missionFor(pair)?.phase,notes,slots}
-  }
   if(writable){
    action(box,drafts.has(draftKey())?'Reprendre ma visite':'Ajouter une visite',()=>edit())
    add(box,'p','Pour une visite sans rendez-vous. La mission reste ouverte.','hint')
@@ -105,7 +109,7 @@ export function visits({root,body,open,add,action,status,api,compress,photo,simu
    action(form,'‹ Mes visites',refresh,'back')
    add(form,'b',city+', '+country+' · Heure sur place')
    let date
-   if(slot)add(form,'p',label(slot.starts,country),'context')
+   if(slot){add(form,'p',label(slot.starts,country),'context');add(form,'p','Si le rendez-vous n’a pas eu lieu, indiquez-le et précisez la raison.','hint')}
    else{
     date=add(add(form,'label','Date et heure de la visite'),'input','')
     date.type='datetime-local'
@@ -182,5 +186,5 @@ export function visits({root,body,open,add,action,status,api,compress,photo,simu
    focusTarget.focus({preventScroll:true})
   }
  }
- return {show,reminders}
+ return {show,reminders,pending}
 }

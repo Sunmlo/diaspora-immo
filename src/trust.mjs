@@ -30,6 +30,8 @@ export function mount(root, countries, api) {
  const $=q=>root.querySelector(q), dialog=$('dialog'), body=$('#body'), status=$('.status')
  const options=list=>list.map(x=>`<option>${x}</option>`).join('')
  const sample=[]
+ const depositDrafts=new Map(), depositPending=new Set()
+ const exchangeDrafts=new Map(), exchangePending=new Set()
  const money=currencyDisplay(root,add)
  let epoch=0
  function open(title){
@@ -117,7 +119,23 @@ export function mount(root, countries, api) {
   query.blur()
   $('#matches').scrollIntoView({block:'center'})
  }
- function form(pro,index,prefill=''){
+ function form(pro,index,prefill='',choice){
+  const key=pro?'service':'mission'
+  const saved=depositDrafts.get(key)
+  if(depositPending.has(key)){
+   open('Enregistrement en cours')
+   add(body,'p','Patientez, puis vérifiez vos dépôts dans Mon espace avant de recommencer.','hint')
+   action(body,'Voir mon espace',mine)
+   return
+  }
+  if(saved&&!choice){
+   open('Reprendre votre brouillon ?')
+   add(body,'p',[saved.fields.sector,saved.fields.city,saved.fields.country].filter(Boolean).join(' · ')||'Saisie commencée','tile')
+   add(body,'p','Brouillon privé, gardé uniquement en mémoire sur cette page.','hint')
+   action(body,'Reprendre ma saisie',()=>form(pro,index,prefill,'resume'))
+   action(body,'Abandonner et recommencer',()=>{depositDrafts.delete(key);form(pro,index,prefill,'new')},'back')
+   return
+  }
   open(pro?'Proposer mes services':'Confier une mission')
   body.innerHTML=`<form novalidate>
   <div class="steps"><div></div></div><div class="part">
@@ -142,7 +160,7 @@ export function mount(root, countries, api) {
   f.elements.details.value=prefill
   if(index!=null) f.elements.sector.selectedIndex=index+1
   const review=$('.review'), quote=f.querySelector('.quote')
-  let lastCountry
+  let lastCountry,lastUnit
   function refresh(){
    const country=f.elements.country.value
    const local=localUnit(country)
@@ -160,6 +178,8 @@ export function mount(root, countries, api) {
     lastCountry=country
    }
    const unit=select.value
+   if(lastUnit!==undefined&&lastUnit!==unit)f.elements.price.value=''
+   lastUnit=unit
    f.elements.price.placeholder=isCfa(unit)?'Ex. 25 000':'Ex. 100'
    f.elements.price.inputMode=isCfa(unit)?'numeric':'decimal'
    const amount=estimate(f.elements.price.value,unit)
@@ -171,12 +191,29 @@ export function mount(root, countries, api) {
    add(quote,'small','Simulation sans paiement · Hors frais, change et fiscalité.')
    return (amount.total/amount.scale)+' '+unit
   }
-  f.oninput=refresh
-  f.onchange=refresh
+  if(choice==='resume'&&saved){
+   for(const [name,value] of Object.entries(saved.fields))
+    if(name!=='unit'&&name!=='price'&&f.elements[name])f.elements[name].value=value
+   refresh()
+   if([...f.elements.unit.options].some(o=>o.value===saved.fields.unit)){
+    f.elements.unit.value=saved.fields.unit
+    lastUnit=saved.fields.unit
+    f.elements.price.value=saved.fields.price
+   }
+  }
   refresh()
   const heading=$('#title').textContent
   let step=0
   const parts=[...f.querySelectorAll('.part')]
+  const title=$('#title')
+  title.tabIndex=-1
+  add(f,'small','Votre brouillon reste disponible sur cette page, jusqu’au rechargement.','draft-note')
+  function remember(){
+   depositDrafts.set(key,{fields:Object.fromEntries(new FormData(f)),step})
+  }
+  function changed(){refresh();remember()}
+  f.oninput=changed
+  f.onchange=changed
   function show(n){
    step=n
    review.hidden=true
@@ -185,30 +222,36 @@ export function mount(root, countries, api) {
    $('#prev').hidden=n===0
    $('.tag').textContent='Étape '+(n+1)+' sur 3'
    $('.steps div').style.width=((n+1)*100/3)+'%'
+   $('.steps').setAttribute('role','progressbar')
+   $('.steps').setAttribute('aria-label','Progression de la saisie')
+   $('.steps').setAttribute('aria-valuemin','0')
+   $('.steps').setAttribute('aria-valuemax','3')
+   $('.steps').setAttribute('aria-valuenow',String(n+1))
    $('#title').textContent=[pro?'Votre activité':'Service et lieu',pro?'Votre expérience':'Votre mission',pro?'Votre tarif':'Votre budget'][n]
    f.querySelector('.btn').textContent=n===2?'Vérifier ma demande':'Continuer'
    status.textContent=''
    dialog.scrollTop=0
+   title.focus({preventScroll:true})
   }
-  show(0)
-  $('#prev').onclick=()=>show(step-1)
-  $('#edit').onclick=()=>show(2)
+  show(choice==='resume'&&saved?saved.step:0)
+  $('#prev').onclick=()=>{show(step-1);remember()}
+  $('#edit').onclick=()=>{show(2);remember()}
   let pending
   f.onsubmit=e=>{
    e.preventDefault()
    for(const field of parts[step].querySelectorAll('input,select,textarea'))if(!field.reportValidity())return
    if(!f.elements.city.value.trim()){status.textContent='Indiquez une ville.';return}
-   if(step===0)return show(1)
+   if(step===0){show(1);remember();return}
    if(f.elements.details.value.trim().length<20){status.textContent='Précisez votre demande en 20 caractères minimum.';return}
    if(step===1&&pro&&[...parts[1].querySelectorAll('input')].some(x=>!x.value.trim())){status.textContent='Complétez votre profil.';return}
-   if(step===1)return show(2)
+   if(step===1){show(2);remember();return}
    $('.tag').textContent='Sokilé Trust'
    const data=Object.fromEntries([...new FormData(f)].map(([k,v])=>[k,v.trim()]))
    data.kind=pro?'service':'mission'
    if(!data.city||data.details.length<20){status.textContent='Précisez la ville et ajoutez au moins 20 caractères de description.';return}
    data.price=refresh()
    delete data.unit
-   if(!data.price){status.textContent='Montant invalide. '+quote.textContent;return}
+   if(!data.price){status.textContent='Montant invalide. '+quote.textContent;f.elements.price.focus();return}
    if(pro){
     data.profile={}
     for(const key of ['alias','training','languages','mobility','tools']){
@@ -217,6 +260,7 @@ export function mount(root, countries, api) {
     }
    }
    pending=data
+   remember()
    status.textContent=''
    $('.summary').textContent=[heading,data.sector,data.city+' · '+data.country,data.frequency,...profileLines(data.profile),data.details].join('\n')
    review.querySelector('.quote').innerHTML=quote.innerHTML
@@ -227,19 +271,22 @@ export function mount(root, countries, api) {
    $('#confirm').focus()
   }
   $('#confirm').onclick=async()=>{
+   if(!pending||depositPending.has(key))return
    const run=epoch, data=pending, submit=$('#confirm')
+   depositPending.add(key)
    $('#edit').disabled=true
    submit.disabled=true
    status.textContent='Enregistrement…'
    try{
     if(api) await api(data)
     else sample.unshift({...data,id:'draft'+sample.length,accepting:false})
+    depositDrafts.delete(key)
     if(run!==epoch)return
     open(api?'Demande enregistrée':'Simulation réussie')
     body.innerHTML='<p>'+(api?'Retrouvez votre dépôt privé dans Mon espace.':'Aucune donnée envoyée. Retrouvez cet essai dans Mon espace.')+'</p><div class="actions"><button class="btn">Voir mon espace</button></div>'
     body.querySelector('button').onclick=mine
    }catch(error){if(run===epoch)status.textContent=error.message}
-   finally{submit.disabled=false;review.querySelector('#edit').disabled=false}
+   finally{depositPending.delete(key);submit.disabled=false;review.querySelector('#edit').disabled=false}
   }
  }
  function add(parent,tag,text,cls=''){
@@ -456,7 +503,7 @@ export function mount(root, countries, api) {
   {type:'message',client:false,body:'Oui, je suis sur la parcelle. Je vous envoie le relevé après la visite.',time:new Date(Date.now()-3600000)}
  ]}
  synthetic.set(pilot.id,[pilotCandidate])
- async function thread(r,a,pro,mode='message',draft=''){
+ async function thread(r,a,pro,mode='message'){
   const demo=!api&&r.kind==="mission"
   const send=(op,data)=>match(r,op,a.id,{...data,...(!api?{client:!pro}:{})})
   const refresh=()=>thread(r,a,pro)
@@ -464,6 +511,7 @@ export function mount(root, countries, api) {
   const {phase,events}=await send('thread')
   const mission=pro&&!demo?a:r
   const ongoing=recurring(mission.frequency)
+  const visitKey={job:mission.id,svc:mission===r?a.id:r.id,pro,city:mission.city,sector:r.sector,country:r.country}
   const assigned=['assigned','delivered','done'].includes(phase)
   const support=disputes({...ctx,back:refresh})
   const blocked=phase==='delivered'&&!pro&&mode==='message'&&await support.isOpen(r,a)
@@ -477,7 +525,7 @@ export function mount(root, countries, api) {
   const controls=add(body,'div','','row')
   action(controls,'‹ Retour',mode==='message'?(r===pilot?mine:()=>panel(r)):refresh,'back')
   if(demo)action(controls,pro?'Vue client':'Vue prestataire',()=>thread(r,a,!pro),'back')
-  else if(mode==='message')action(controls,'Actualiser',()=>thread(r,a,pro,mode,body.querySelector('textarea')?.value),'back')
+  else if(mode==='message')action(controls,'Actualiser',refresh,'back')
   add(body,'b',r.sector+' · '+(pro&&!demo?a.city:r.city))
   add(body,'p',(!pro?a.profile.alias+' · ':'')+({pending:'Candidature',assigned:'En cours',delivered:'À valider',done:'Terminée'}[phase]||'Candidature'),'hint')
   if(assigned&&mode==='message'){
@@ -488,8 +536,7 @@ export function mount(root, countries, api) {
     else action(tools,'Agenda',()=>agenda.book(r,a),'hub-item')
    }
    if(ongoing){
-    const key={job:mission.id,svc:mission===r?a.id:r.id,pro,city:mission.city,sector:r.sector,country:r.country}
-    action(tools,'Mes visites',()=>logbook.show(key,refresh),'hub-item')
+    action(tools,'Mes visites',()=>logbook.show(visitKey,refresh),'hub-item')
     tools.classList.add('with-visits')
    }
    action(tools,'Règlement',()=>funds.manage(r,a,pro),'hub-item')
@@ -530,15 +577,28 @@ export function mount(root, countries, api) {
    })
    action(buttons,'Demander une précision',()=>thread(r,a,pro,'revision'),'back')
   }
+  // A revision belongs to the exact report being discussed. Never reuse it for a later report.
+  const key=JSON.stringify([r.id,a.id,pro,mode,mode==='revision'?last?.id:null])
+  const saved=exchangeDrafts.get(key)||{text:'',photos:[]}
+  const remember=()=>{if(saved.text||saved.photos.length)exchangeDrafts.set(key,saved);else exchangeDrafts.delete(key)}
+  if(exchangePending.has(key)){
+   add(body,'p','Envoi en cours. Actualisez le suivi avant de recommencer.','hint')
+   action(body,'Actualiser le suivi',refresh,'back')
+   return
+  }
   const input=add(add(body,'label',{message:'Message privé',report:'Observations et prochaines étapes',revision:'Point à vérifier'}[mode]),'textarea','')
   input.rows=mode==='message'?2:4
   input.maxLength=2000
-  input.value=draft
+  input.value=saved.text
+  input.oninput=()=>{saved.text=input.value;remember()}
   input.placeholder=mode==='report'?'Ce que vous avez constaté, les points à confirmer et la suite proposée…':'Écrire ici…'
-  const photos=[]
+  const photos=saved.photos
   let loading=false
   if(mode==='report'){
-   if(ongoing)add(body,'p','Le bilan final arrête la saisie des visites et passe la mission en validation. Pour un point intermédiaire, ouvrez Mes visites.','hint')
+   if(ongoing){
+    add(body,'p','Le bilan final arrête la saisie des visites et passe la mission en validation. Documentez les rendez-vous passés ou annulez les futurs rendez-vous avant de transmettre.','hint')
+    action(body,'Voir les visites',()=>logbook.show(visitKey,()=>thread(r,a,pro,'report')),'back')
+   }
    add(body,'small','20 caractères minimum. Photos privées, hors portfolio.')
    const strip=add(body,'div','','strip')
    const upload=add(body,'input','')
@@ -550,29 +610,53 @@ export function mount(root, countries, api) {
     photos.forEach((v,i)=>{
      const box=add(strip,'div','')
      photo(box,v)
-     action(box,'Retirer',()=>{photos.splice(i,1);render()},'back')
+     action(box,'Retirer',()=>{if(!exchangePending.has(key)&&!loading){photos.splice(i,1);remember();render()}},'back')
     })
     picker.hidden=photos.length===3
    }
+   render()
    upload.onchange=async()=>{
     const files=[...upload.files];upload.value=''
+    if(loading||exchangePending.has(key))return
     if(files.length+photos.length>3){status.textContent='3 photos maximum.';return}
     picker.disabled=loading=true
     status.textContent='Préparation des photos…'
     try{
-     for(const file of files)photos.push(await compress(file))
-     if(epoch===view)status.textContent=''
+     const result=await Promise.all(files.map(compress))
+     if(epoch!==view||!dialog.open)return
+     photos.push(...result);remember()
+     status.textContent=''
     }catch{if(epoch===view)status.textContent='Photo illisible ou supérieure à 20 Mo.'}
-    finally{loading=picker.disabled=false;render()}
+    finally{loading=picker.disabled=false;if(epoch===view&&dialog.open)render()}
    }
   }
+  add(body,'p','Saisie gardée sur cette page jusqu’au rechargement.','draft-note')
+  action(body,'Effacer ma saisie',()=>{
+   if(loading||exchangePending.has(key))return
+   input.value=saved.text=''
+   saved.photos.splice(0)
+   remember()
+   return thread(r,a,pro,mode)
+  },'back')
   action(body,{message:'Envoyer',report:'Transmettre le compte rendu',revision:'Envoyer ma demande'}[mode],async()=>{
-   if(loading)return
+   if(loading||exchangePending.has(key))return
    const text=input.value.trim()
-   if(!text||mode==='report'&&text.length<20){status.textContent=mode==='report'?'20 caractères minimum.':'Écrivez votre message.';return}
-   await send(mode,{body:text,id:last?.id,photos})
-   if(!api)notices.simulate(mode,()=>thread(r,a,demo?!pro:pro),r.sector,r.city)
-   if(epoch===view)await refresh()
+   if(!text||mode==='report'&&text.length<20){status.textContent=mode==='report'?'20 caractères minimum.':'Écrivez votre message.';input.focus();return}
+   saved.text=input.value
+   remember()
+   exchangePending.add(key)
+   input.disabled=true
+   try{
+    if(mode==='report'&&ongoing){
+     const count=await logbook.pending({job:visitKey.job,svc:visitKey.svc})
+     if(epoch!==view||!dialog.open)return
+     if(count){status.textContent=count+' rendez-vous à traiter avant le bilan final. Consultez Mes visites ou l’agenda.';return}
+    }
+    await send(mode,{body:text,id:last?.id,photos:[...photos]})
+    exchangeDrafts.delete(key)
+    if(!api)notices.simulate(mode,()=>thread(r,a,demo?!pro:pro),r.sector,r.city)
+   }finally{exchangePending.delete(key);input.disabled=false}
+   if(epoch===view&&dialog.open)await refresh()
   })
  }
  function progress(el,r,a,pro){
@@ -718,6 +802,8 @@ export function mount(root, countries, api) {
    action(b,title,fn,'hub-button')
    add(b,'b','›').setAttribute('aria-hidden','true')
   }
+  if(depositDrafts.has('mission'))link('Reprendre une demande',()=>form(false))
+  if(depositDrafts.has('service'))link('Reprendre une offre de service',()=>form(true))
   link('Notifications'+(total?' · '+total+' non lue'+(total>1?'s':''):''),()=>notices.show())
   if(!api){
    add(body,'h3','Côté client','hub-group')

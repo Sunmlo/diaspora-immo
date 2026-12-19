@@ -119,7 +119,7 @@ export function TrustClient({client,back,countries,sectors}){
       if(!Array.isArray(data))throw Error()
       setItems(data)
       if(op!=='list'){
-        setSelected(null);setForm(blank);go('list')
+        setSelected(null);if(op==='open')setForm(blank);go('list')
         setNotice(op==='open'?'Demande ouverte aux candidatures.':'Demande clôturée.')
       }
     }catch(reason){
@@ -146,6 +146,7 @@ export function TrustClient({client,back,countries,sectors}){
         next.unit=localUnit(value)||''
         if(next.unit!==prev.unit)next.price=''
       }
+      if(name==='unit'&&value!==prev.unit)next.price=''
       return next
     })
     setErrors(prev=>({...prev,[name]:null,...(['country','unit','price'].includes(name)?{price:null,unit:null}:{})}))
@@ -178,6 +179,7 @@ export function TrustClient({client,back,countries,sectors}){
       {errors[key]&&<small id={id+'-error'} role="alert" className="stp-error">{errors[key]}</small>}
     </div>
   }
+  const hasDraft=Object.values(form).some(v=>v.trim())
   const heading={list:'Mes demandes',edit:'Nouvelle demande',review:'Relisez votre demande',close:'Clôturer cette demande ?'}
   return <section className="stp-card stp-editor stc-client" aria-labelledby="stc-heading" aria-busy={working}>
     <div className="stp-meta">
@@ -194,9 +196,10 @@ export function TrustClient({client,back,countries,sectors}){
       {!items&&error&&<button type="button" className="stp-secondary" onClick={()=>request('list')}>Réessayer</button>}
       {items&&<>
         {items.length===0&&<p>Décrivez votre besoin et trouvez des prestataires sur place.</p>}
-        <button type="button" className="stp-primary stc-new" disabled={working} onClick={()=>{setForm(blank);go('edit')}}>
-          <span aria-hidden="true">＋</span> Nouvelle demande
+        <button type="button" className="stp-primary stc-new" disabled={working} onClick={()=>go('edit')}>
+          <span aria-hidden="true">＋</span> {hasDraft?'Reprendre ma demande':'Nouvelle demande'}
         </button>
+        {hasDraft&&<p className="stp-help">Brouillon privé, gardé sur cette page jusqu’au rechargement. <button type="button" className="stp-erase stc-close" disabled={working} onClick={()=>setForm(blank)}>Effacer le brouillon</button></p>}
         {items.map(item=><RequestCard key={item.id} item={item} working={working} onClose={()=>{setSelected(item);go('close')}}/>)}
       </>}
     </>}
@@ -209,11 +212,11 @@ export function TrustClient({client,back,countries,sectors}){
         {field('frequency',frequencies)}
         {field('required_skill',null,'Un mot ou une expression exacte de 2 à 64 caractères, à retrouver dans la spécialité, les outils ou les services du prestataire.')}
         {field('details',null,'20 caractères minimum · '+form.details.trim().length+' / 1 600')}
+        {field('unit',currencies(form.country),'Changer la devise réinitialise le montant.')}
         {field('price')}
-        {field('unit',currencies(form.country))}
       </div>
       <div className="stp-actions">
-        <button className="stp-secondary" type="button" onClick={()=>go('list')}>Annuler</button>
+        <button className="stp-secondary" type="button" onClick={()=>go('list')}>Garder en brouillon</button>
         <button className="stp-primary" type="submit">Relire ma demande</button>
       </div>
     </form>}

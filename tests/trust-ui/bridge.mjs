@@ -8,7 +8,7 @@ await db.exec(`create role authenticated;create role anon;create schema auth;
   create function auth.uid() returns uuid language sql as $$select current_setting('request.uid')::uuid$$;
   grant usage on schema auth to authenticated;`)
 const dir='supabase/migrations/'
-for(const name of readdirSync(dir).filter(n=>/^2026121[78][0-9]{6}_trust_.*[.]sql$/.test(n)).sort())
+for(const name of readdirSync(dir).filter(n=>/^2026121[789][0-9]{6}_trust_.*[.]sql$/.test(n)).sort())
  await db.exec(readFileSync(dir+name,'utf8'))
 await db.exec("insert into trust_staff values ('00000000-0000-0000-0000-000000000003')")
 const login=n=>db.exec("set role authenticated;set request.uid='00000000-0000-0000-0000-00000000000"+n+"'")
@@ -19,9 +19,11 @@ await login(2)
 await make('service')
 const allowed=new Set(['trust_alerts','trust_requests','trust_matches','trust_disputes','trust_calendar','trust_visits','trust_checks','trust_payments','trust_gallery','trust_photo_access'])
 const {build}=await import('esbuild')
-const bundle=await build({entryPoints:['tests/trust-ui/entry.jsx'],bundle:true,loader:{'.html':'text'},write:false})
+const bundle=await build({entryPoints:['tests/trust-ui/entry.jsx'],bundle:true,loader:{'.html':'text'},outfile:'trust-ui.js',external:['/trust-field.webp'],write:false})
 const rl=createInterface({input:process.stdin})
-console.log(JSON.stringify({script:bundle.outputFiles[0].text}))
+const css=bundle.outputFiles.find(f=>f.path.endsWith('.css'))?.text||''
+const script=bundle.outputFiles.find(f=>f.path.endsWith('.js')).text
+console.log(JSON.stringify({script:'document.head.appendChild(Object.assign(document.createElement("style"),{textContent:'+JSON.stringify(css)+'}));'+script}))
 for await (const line of rl){
  try{
  const {url,options}=JSON.parse(line)

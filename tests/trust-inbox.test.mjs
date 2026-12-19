@@ -11,7 +11,7 @@ test('Inbox ownership, staff membership, state transitions and private content',
   insert into auth.users select ('00000000-0000-0000-0000-00000000000'||n)::uuid from generate_series(1,3)n;
   create function auth.uid() returns uuid language sql as $$select current_setting('request.uid')::uuid$$;
   grant usage on schema auth to authenticated;`)
-  for(const name of readdirSync(dir).filter(n=>/^2026121[78][0-9]{6}_trust_.*[.]sql$/.test(n)).sort())
+  for(const name of readdirSync(dir).filter(n=>/^2026121[789][0-9]{6}_trust_.*[.]sql$/.test(n)).sort())
    await db.exec(readFileSync(new URL(name,dir),'utf8'))
   await db.exec("insert into trust_staff values ('00000000-0000-0000-0000-000000000003')")
   const login=n=>db.exec("set role authenticated;set request.uid='00000000-0000-0000-0000-00000000000"+n+"'")

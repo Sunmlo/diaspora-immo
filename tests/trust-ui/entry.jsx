@@ -1,9 +1,13 @@
+import {testOnboarding} from './onboarding.jsx'
+window.testOnboarding=testOnboarding
+import {testDrafts} from './drafts.mjs'
+window.testDrafts=testDrafts
 import {testVisits} from './visits.mjs'
 window.testVisits=testVisits
 import {TrustPilot} from '../../src/TrustPilot.jsx'
 import React, {useState} from 'react'
 import { createRoot } from 'react-dom/client'
-const COUNTRIES_ANNONCES=[{name:'Sénégal'}]
+const COUNTRIES_ANNONCES=[{name:'Sénégal'},{name:'Cameroun'}]
 const SUPABASE_KEY='anon', SUPABASE_URL='https://test.invalid'
 function LoginModal({onLogin}){return <button id="login" onClick={()=>onLogin({id:window.testUser,token:window.testUser})}>Test</button>}
 function Page(){const [user,s]=useState(null);return <TrustPilot countries={COUNTRIES_ANNONCES} LoginModal={LoginModal} url={SUPABASE_URL} publicKey={SUPABASE_KEY} connected={!window.visitDemo} user={user} onLogin={s}/>}
