@@ -1,5 +1,6 @@
 import {TrustProviderDemo} from './TrustProviderDemo.jsx';
 import {TrustProviderRoute} from './TrustProviderRoute.jsx';
+import { TrustPilot } from './TrustPilot.jsx';
 import {AssistedAgenciesAdmin,AgencyPage} from './assisted-agencies.jsx';
 import {ProfessionalReviewPage} from './pro-review.jsx';
 import { StayListings } from './stays.jsx';
@@ -60,8 +61,16 @@ const C = {
 const F = "'DM Sans', sans-serif";
 const FT = "'Fraunces', serif";
 
-const SUPABASE_URL = "https://nhyejaubfxjmmuvetayw.supabase.co";
-const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5oeWVqYXViZnhqbW11dmV0YXl3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA4NDIzODgsImV4cCI6MjA5NjQxODM4OH0.yIaB8nBbnBVufudtt-FsmoWPlSqOU2uYzLLQjtiTdR4";
+const MAIN_SUPABASE_URL = "https://nhyejaubfxjmmuvetayw.supabase.co";
+const MAIN_SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5oeWVqYXViZnhqbW11dmV0YXl3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA4NDIzODgsImV4cCI6MjA5NjQxODM4OH0.yIaB8nBbnBVufudtt-FsmoWPlSqOU2uYzLLQjtiTdR4";
+// The normal site and previews run Trust in memory. An isolated test build
+// uses a separate project for both authentication and the data API.
+const TRUST_TEST = import.meta.env.MODE === 'trust-test';
+const SUPABASE_URL = TRUST_TEST ? import.meta.env.VITE_TRUST_TEST_URL : MAIN_SUPABASE_URL;
+const SUPABASE_KEY = TRUST_TEST ? import.meta.env.VITE_TRUST_TEST_ANON_KEY : MAIN_SUPABASE_KEY;
+if (TRUST_TEST && (!SUPABASE_URL || !SUPABASE_KEY || new URL(SUPABASE_URL).origin === MAIN_SUPABASE_URL || SUPABASE_KEY === MAIN_SUPABASE_KEY)) {
+  throw new Error("Un projet de test distinct est nécessaire.");
+}
 const videoApi=listingVideoApi(SUPABASE_URL,SUPABASE_KEY);
 const giftsApi=giftApi(SUPABASE_URL,SUPABASE_KEY);
 
@@ -3316,6 +3325,8 @@ function SokileApp() {
       onClose={()=>setShowLogin(false)} onLogin={u=>{setUser(u);setShowLogin(false)}}/>}
   </>;
 
+  if (['/trust','/trust/'].includes(location.pathname)) return <TrustPilot user={apercu?null:user} onLogin={setUser} LoginModal={LoginModal} countries={COUNTRIES_ANNONCES} url={SUPABASE_URL} publicKey={SUPABASE_KEY} connected={TRUST_TEST&&!apercu}/>;
+
   return (
     <div style={{minHeight:"100vh",background:C.cream,fontFamily:F,overflowX:"hidden",display:"flex",flexDirection:"column"}}>
       <style>{`
@@ -3539,6 +3550,7 @@ button,input,select,textarea{font-size:inherit}
           </div>
         </div>
       </header>
+      {route.nom==="accueil" && tab!=="admin" && <a href="/trust" style={{textAlign:"center",padding:"11px",background:C.cream,color:C.forest,fontWeight:700}}>Sokilé Trust · Confier une mission ou proposer ses services →</a>}
 
       {route.nom==="accueil"&&tab!=="admin"&&<BandeauActualites onOpen={()=>{setSousOnglet("actu");switchTab("guides");}}/>}
 
