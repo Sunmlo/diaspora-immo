@@ -15,7 +15,7 @@ def api(data):
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox'])
  for width in [320,390]:
-  for scenario in ['testVisits','testDrafts','testOnboarding']:
+  for scenario in ['testVisits','testDrafts','testOnboarding','testQuotes']:
    demo=b.new_page(viewport={'width':width,'height':780},locale='fr-FR')
    demo.set_content('<!doctype html><html lang="fr"><body><div id="root"></div></body></html>')
    demo.evaluate('window.visitDemo=true')
@@ -79,11 +79,18 @@ with sync_playwright() as pw:
  click('Voir avant de postuler')
  click('Envoyer ma candidature')
  check('Candidature envoyée')
+ click('Devis de la mission')
+ click('Proposer un devis')
+ p.fill('[name=quote_amount]','25000')
+ p.fill('[name=quote_scope]','Contrôle et compte rendu de la parcelle fictive.')
+ click('Transmettre le devis')
+ check('Devis proposé')
  openTab(client,'#alerts')
  click('Nouvelle candidature')
  click('Présélectionner')
  click('Confier la mission')
- click('Confirmer')
+ click('Accepter le devis et confier la mission')
+ click('Confirmer sans payer')
  check('En cours')
  print("Attribution OK")
  openTab(provider)

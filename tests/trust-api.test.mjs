@@ -44,7 +44,7 @@ test('Trust API uses authenticated REST reads and writes and maps each private R
  assert.equal(await h.api(payload),null)
  assert.equal(h.calls[1].url,'https://test.invalid/rest/v1/trust_requests')
  h.reply=()=>Response.json({ok:true})
- for(const [rpc,fn] of [[true,'matches'],['access','photo_access'],['calendar','calendar'],['checks','checks'],['disputes','disputes'],['payments','payments'],['alerts','alerts'],['counter','alerts']]){
+ for(const [rpc,fn] of [[true,'matches'],['access','photo_access'],['calendar','calendar'],['checks','checks'],['quotes','quotes'],['disputes','disputes'],['payments','payments'],['alerts','alerts'],['counter','alerts']]){
   assert.deepEqual(await h.api(payload,rpc),{ok:true})
   assert.equal(h.calls.at(-1).url,'https://test.invalid/rest/v1/rpc/trust_'+fn)
  }

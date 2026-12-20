@@ -1,3 +1,5 @@
+import {testQuotes} from './quotes.mjs'
+window.testQuotes=testQuotes
 import {testOnboarding} from './onboarding.jsx'
 window.testOnboarding=testOnboarding
 import {testDrafts} from './drafts.mjs'

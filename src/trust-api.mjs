@@ -1,6 +1,6 @@
 const functions={
  gallery:'trust_gallery',access:'trust_photo_access',true:'trust_matches',visits:'trust_visits',calendar:'trust_calendar',
- checks:'trust_checks',disputes:'trust_disputes',payments:'trust_payments',alerts:'trust_alerts',counter:'trust_alerts'
+ quotes:'trust_quotes',checks:'trust_checks',disputes:'trust_disputes',payments:'trust_payments',alerts:'trust_alerts',counter:'trust_alerts'
 }
 export function trustApi({url,key,session,signin,signal}){
  return async function api(data,rpc=false){

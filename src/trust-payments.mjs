@@ -1,7 +1,6 @@
-import {parsePrice} from './trust-money.mjs'
 // Demonstration only. No provider SDK, financial account or payment credentials.
 export function payments(ctx){
- const {root,body,open,add,action,status,api,back,money,isOpen}=ctx
+ const {root,body,open,add,action,status,api,back,money,isOpen,acceptedQuote}=ctx
  const demoReceipts=new Map()
  async function manage(r,a,pro){
   const job=r.kind==='mission'?r:a
@@ -16,7 +15,7 @@ export function payments(ctx){
    const phase=a.phase
    if(!['assigned','delivered','done'].includes(phase))throw Error('La mission doit d’abord être attribuée.')
    const paused=isOpen?await isOpen(r,a,pro):false
-   const price=parsePrice(service.price)
+   const price=acceptedQuote(r,a)
    const unit=price?.unit
    if(!price)throw Error('Tarif indisponible.')
    if(op==='simulate'&&!demoReceipts.has(key)){

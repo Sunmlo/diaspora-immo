@@ -1,4 +1,5 @@
 import {TrustProviderDemo} from './TrustProviderDemo.jsx';
+import {trustDemoRoute} from './trust-mode.mjs';
 import {TrustProviderRoute} from './TrustProviderRoute.jsx';
 import { TrustPilot } from './TrustPilot.jsx';
 import {AssistedAgenciesAdmin,AgencyPage} from './assisted-agencies.jsx';
@@ -3040,6 +3041,14 @@ function MesDemandesPro({user,refreshKey,onEditService,onEditPub,showEmpty=false
 }
 
 export default function App() {
+  const trustDemo=trustDemoRoute({
+    pathname:window.location.pathname,hostname:window.location.hostname,search:window.location.search,
+    mode:import.meta.env.MODE,development:import.meta.env.DEV
+  });
+  // Keep the memory-only views outside SokileApp so they never read real
+  // account sessions, refresh authentication or download immobilier listings.
+  if(trustDemo==="pilot")return <TrustPilot countries={COUNTRIES_ANNONCES}/>;
+  if(trustDemo==="provider")return <><style>{'body{margin:0}'}</style><TrustProviderDemo/></>;
   const token=new URLSearchParams(window.location.search).get("annuler_alerte");
   if(window.location.pathname.replace(/\/$/,'')==='/verification-agence')return <ProfessionalReviewPage/>;
   return token!==null?<CancelAlertPage token={token} rpc={alertRpc}/>:<SokileApp/>;

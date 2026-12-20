@@ -1,6 +1,7 @@
 import {recurring,visits} from './trust-visits.mjs'
 import {calendar} from './trust-calendar.mjs'
 import {payments} from './trust-payments.mjs'
+import {quotes} from './trust-quotes.mjs'
 import {checks} from './trust-checks.mjs'
 import {disputes} from './trust-disputes.mjs'
 import {inbox} from './trust-inbox.mjs'
@@ -310,13 +311,16 @@ export function mount(root, countries, api) {
   ['Moussa S.','Ingénieur agronome','Français, anglais','40 km · frais à convenir','GPS, photos, visioconférence','Suivi de cultures maraîchères. Disponible sous 48 h avec compte rendu écrit.','30 000 XOF']
  ].map(([alias,training,languages,mobility,tools,details,price],i)=>({id:i,profile:{alias,training,languages,mobility,tools},details,price,city:i?'Saly':'Mbour',frequency:'Récurrente'}))
  const demoMission={id:'farm',kind:'mission',sector:'Agriculture',country:'Sénégal',city:'Mbour',price:'30 000 XOF',frequency:'Récurrente',details:'Contrôler l’irrigation et transmettre six photos chaque samedi.',accepting:true}
- const demoService={kind:'service',id:'local',sector:'Agriculture',country:'Sénégal',city:'Mbour',profile:{alias:'Mon profil test'}}
+ const demoService={kind:'service',id:0,sector:'Agriculture',country:'Sénégal',city:'Mbour',price:examples[0].price,profile:{alias:'Mon profil test'}}
  const synthetic=new Map()
  async function match(r,op,other,feedback){
   if(api)return api({action:op,item:r.id,other,feedback},true)
   if(!synthetic.has(r.id))synthetic.set(r.id,r===demoMission?examples:r===demoService?[{...demoMission}]:[])
   const list=synthetic.get(r.id)
-  if(op==='list')return list
+  if(op==='list'){
+   if(r===demoService&&list[0]?.applied){list[0].phase=examples[0].phase;list[0].shortlisted=examples[0].shortlisted}
+   return list
+  }
   if(op==='open'||op==='close'){r.accepting=op==='open';return}
   const choice=list.find(x=>x.id===other)
   if(op==='thread')return {phase:choice.phase||'pending',events:choice.events||[]}
@@ -527,7 +531,8 @@ export function mount(root, countries, api) {
   if(demo)action(controls,pro?'Vue client':'Vue prestataire',()=>thread(r,a,!pro),'back')
   else if(mode==='message')action(controls,'Actualiser',refresh,'back')
   add(body,'b',r.sector+' · '+(pro&&!demo?a.city:r.city))
-  add(body,'p',(!pro?a.profile.alias+' · ':'')+({pending:'Candidature',assigned:'En cours',delivered:'À valider',done:'Terminée'}[phase]||'Candidature'),'hint')
+  add(body,'p',(!pro?(a.profile?.alias||'Prestataire')+' · ':'')+({pending:'Candidature',assigned:'En cours',delivered:'À valider',done:'Terminée'}[phase]||'Candidature'),'hint')
+  if(mode==='message')action(body,'Devis de la mission',()=>quoteUI.manage(r,a,pro,refresh),'back')
   if(assigned&&mode==='message'){
    const tools=add(body,'div','','hub-tools thread-tools')
    const agenda=calendar({...ctx,back:refresh})
@@ -667,15 +672,8 @@ export function mount(root, countries, api) {
    const count=a.rating?.count||0
    add(el,'b',count?'★ '+a.rating.avg.toLocaleString('fr-FR')+'/5 · '+count+' avis':'Aucun avis','rating')
   }
-  function change(op,title){
-   action(el,title,()=>{
-    open(title+' ?')
-    add(body,'p',r.city+' · '+(a.profile?.alias||a.city))
-    action(body,'Confirmer',async()=>{await match(r,op,a.id);await back()})
-    action(body,'Retour',back,'back')
-   })
-  }
   if(!pro||a.applied)action(el,a.phase==='assigned'&&pro?'Envoyer un compte rendu':a.phase==='delivered'&&!pro?'Examiner le compte rendu':'Messages et suivi',()=>thread(r,a,pro),'back')
+  if(!pro||a.applied)action(el,'Devis de la mission',()=>quoteUI.manage(r,a,pro,back),'back')
   if(a.stars){
    add(el,'p','Note de la mission · '+a.stars+'/5','context')
    if(a.note)add(el,'p',a.note)
@@ -687,7 +685,7 @@ export function mount(root, countries, api) {
    return true
   }
   if(a.phase==='delivered'||a.phase==='assigned')return true
-  if(!pro&&a.shortlisted)change('assign','Confier la mission')
+  if(!pro&&a.shortlisted)action(el,'Confier la mission',()=>quoteUI.manage(r,a,false,back))
   return false
  }
  async function panel(r){
@@ -757,7 +755,12 @@ export function mount(root, countries, api) {
  })
  const checksUI=checks(ctx)
  const mediator=disputes(ctx)
- const funds=payments({...ctx,back:(r,a,pro)=>thread(r,a,pro),isOpen:mediator.isOpen})
+ const quoteUI=quotes({...ctx,match,demoChanged(r,a,pro,op){
+  if(op==='offer'&&r===demoService){
+   notices.simulate('message',()=>quoteUI.manage(demoMission,examples[0],false,()=>panel(demoMission)),r.sector,r.city)
+  }
+ }})
+ const funds=payments({...ctx,back:(r,a,pro)=>thread(r,a,pro),isOpen:mediator.isOpen,acceptedQuote:quoteUI.accepted})
  const planner=calendar(ctx)
  const exampleProfile={...demoService,...pilotCandidate,kind:'service',country:'Sénégal',sector:'Agriculture'}
  const notices=inbox({...ctx,visit:async event=>{
