@@ -45,7 +45,7 @@ import { DemoListings } from "./demo-listings.jsx";
 import { PaidOffers } from "./paid-offers.jsx";
 import { PaymentsAdmin } from "./payments.jsx";
 import { paymentGateway } from "./payments.mjs";
-import { normalizeEmail, authFormError, authCallbackState, readAuthResponse, userSessionFromAuth, isAdminSession, applySessionRefresh, watchSession } from "./auth-session.mjs";
+import { normalizeEmail, authFormError, authCallbackState, readAuthResponse, userSessionFromAuth, isAdminSession, applySessionRefresh, watchSession, passwordTooLong, PASSWORD_MAX_BYTES_MESSAGE } from "./auth-session.mjs";
 import { buildDecisionMessage, validateModerationResponse, MAX_RESPONSE_LENGTH } from "../supabase/functions/notify-admin/moderation.mjs";
 
 const C = {
@@ -536,7 +536,8 @@ function LoginModal({ onClose, onLogin, initialMode="login", initialAccountType=
     setLoading(false);
   };
 
-  const canSubmit = !loading && (
+  const newPasswordTooLong = (mode==="signup" || mode==="reset") && passwordTooLong(password);
+  const canSubmit = !loading && !newPasswordTooLong && (
     mode==="forgot" ? Boolean(email) :
     mode==="reset" ? password.length>=8 :
     Boolean(email&&password) && !(mode==="signup"&&accountType==="pro"&&!agency) && (mode!=="signup" || termsAccepted)
@@ -571,10 +572,9 @@ function LoginModal({ onClose, onLogin, initialMode="login", initialAccountType=
           )}
           {mode==="signup"&&!giftProject&&!trustSignup&&<div style={{marginBottom:"10px"}}><label style={{fontSize:"13px",fontWeight:700,color:C.dark,display:"block",marginBottom:"4px",fontFamily:F,textTransform:"uppercase",letterSpacing:"0.05em"}}>Prénom et nom</label><input placeholder="Marie Laurence" value={name} onChange={e=>setName(e.target.value)} style={inputStyle}/></div>}
           {mode!=="reset"&&<div style={{marginBottom:"10px"}}><label htmlFor="auth-email" style={{fontSize:"13px",fontWeight:700,color:C.dark,display:"block",marginBottom:"4px",fontFamily:F,textTransform:"uppercase",letterSpacing:"0.05em"}}>Email</label><input id="auth-email" autoComplete="email" required type="email" placeholder="votre@email.com" value={email} onChange={e=>setEmail(e.target.value)} style={inputStyle}/></div>}
-          {mode!=="forgot"&&<div style={{marginBottom:mode==="signup"?"10px":"8px"}}><label style={{fontSize:"13px",fontWeight:700,color:C.dark,display:"block",marginBottom:"4px",fontFamily:F,textTransform:"uppercase",letterSpacing:"0.05em"}} htmlFor="auth-password">{mode==="reset"?"Nouveau mot de passe":"Mot de passe"}</label><input id="auth-password" required autoComplete={mode==="login"?"current-password":"new-password"} minLength={mode==="login"?undefined:8} type="password" placeholder="••••••••" value={password} onChange={e=>setPassword(e.target.value)} style={inputStyle}/></div>}
+          {mode!=="forgot"&&<div style={{marginBottom:mode==="signup"?"10px":"8px"}}><label style={{fontSize:"13px",fontWeight:700,color:C.dark,display:"block",marginBottom:"4px",fontFamily:F,textTransform:"uppercase",letterSpacing:"0.05em"}} htmlFor="auth-password">{mode==="reset"?"Nouveau mot de passe":"Mot de passe"}</label><input id="auth-password" required aria-describedby={mode==="login"?undefined:"auth-password-hint"} aria-invalid={newPasswordTooLong||undefined} autoComplete={mode==="login"?"current-password":"new-password"} minLength={mode==="login"?undefined:8} type="password" placeholder="••••••••" value={password} onChange={e=>setPassword(e.target.value)} style={inputStyle}/>{mode!=="login"&&<p id="auth-password-hint" aria-live="polite" style={{fontSize:"13px",lineHeight:1.5,color:newPasswordTooLong?"#b42318":C.sub,fontFamily:F,margin:"5px 0 0"}}>{newPasswordTooLong?PASSWORD_MAX_BYTES_MESSAGE:"8 caractères minimum, 72 octets maximum (les accents et certains symboles comptent pour plusieurs octets)."}</p>}</div>}
           {mode==="login"&&<div style={{textAlign:"right",marginBottom:"16px"}}><button type="button" onClick={()=>{setMode("forgot");setError("");setSuccess("");}} style={{background:"none",border:"none",padding:0,color:C.terra,fontSize:"13px",fontWeight:700,cursor:"pointer",fontFamily:F}}>Mot de passe oublié ?</button></div>}
           {mode==="forgot"&&<p style={{fontSize:"13px",lineHeight:1.5,color:C.sub,fontFamily:F,margin:"0 0 16px"}}>Saisissez votre adresse e-mail. Vous recevrez un lien sécurisé pour choisir un nouveau mot de passe.</p>}
-          {mode==="reset"&&<p style={{fontSize:"13px",lineHeight:1.5,color:C.sub,fontFamily:F,margin:"0 0 16px"}}>Choisissez au moins 8 caractères.</p>}
           {mode==="signup"&&!giftProject&&!trustSignup&&(
             <div style={{marginBottom:"16px"}}>
               <label style={{fontSize:"13px",fontWeight:700,color:C.dark,display:"block",marginBottom:"4px",fontFamily:F,textTransform:"uppercase",letterSpacing:"0.05em"}}>Téléphone (optionnel)</label>

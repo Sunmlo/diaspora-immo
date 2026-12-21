@@ -3,12 +3,21 @@ export function normalizeEmail(email) {
   return String(email || "").trim().toLowerCase();
 }
 
+export const PASSWORD_MAX_BYTES_MESSAGE = "Mot de passe trop long : 72 octets maximum. Réduisez sa longueur (les accents et certains symboles comptent pour plusieurs octets).";
+
+export function passwordTooLong(password) {
+  return new TextEncoder().encode(String(password || "")).length > 72;
+}
+
 export function authFormError(mode, { email, password, agency, accountType }) {
   if (mode !== "reset" && !/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(normalizeEmail(email))) {
     return "Indiquez une adresse email valide.";
   }
   if ((mode === "signup" || mode === "reset") && String(password || "").length < 8) {
     return "Choisissez un mot de passe d’au moins 8 caractères.";
+  }
+  if ((mode === "signup" || mode === "reset") && passwordTooLong(password)) {
+    return PASSWORD_MAX_BYTES_MESSAGE;
   }
   if (mode === "signup" && accountType === "pro" && !String(agency || "").trim()) {
     return "Indiquez le nom de votre agence ou société.";
@@ -45,7 +54,9 @@ export async function readAuthResponse(response) {
       same_password: "Choisissez un mot de passe différent de votre ancien mot de passe.",
       otp_expired: "Ce lien est expiré. Demandez un nouveau lien de réinitialisation.",
     };
-    return { error: { message: messages[code] || "La demande n’a pas été acceptée par le serveur. Réessayez ou contactez Sokilé.", status: response.status } };
+    const tooLong = code === "validation_failed" &&
+      /^Password cannot be longer than 72 (characters|bytes)\.?$/i.test(String(data?.msg ?? data?.message ?? ""));
+    return { error: { message: (tooLong ? PASSWORD_MAX_BYTES_MESSAGE : messages[code]) || "La demande n’a pas été acceptée par le serveur. Réessayez ou contactez Sokilé.", status: response.status } };
   }
   return data;
 }

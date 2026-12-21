@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canManagePrograms, readAuthResponse, userSessionFromAuth, isAdminSession, applySessionRefresh, authCallbackState, authFormError } from "../src/auth-session.mjs";
+import { canManagePrograms, readAuthResponse, userSessionFromAuth, isAdminSession, applySessionRefresh, authCallbackState, authFormError, passwordTooLong, PASSWORD_MAX_BYTES_MESSAGE } from "../src/auth-session.mjs";
 
 const reply = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
 const valid = { user: { id: "synthetic-user", email: " Contact@Sokile.com ", user_metadata: { name: "Test" } }, access_token: "synthetic-access", refresh_token: "synthetic-refresh" };
@@ -125,4 +125,27 @@ test('temporary network and server failures retry without signing out',async()=>
 test('terminal refresh errors are reported and unmounted requests cannot restore session',async()=>{
  const h=harness(async()=>({error:{status:400}}));h.setTime(4000000);await h.tick();assert.equal(h.result.length,1);h.stop();
  let resolve;const late=harness(()=>new Promise(r=>resolve=r));late.setTime(4000000);const pending=late.tick();late.stop();resolve(valid);await pending;assert.equal(late.result.length,0);
+});
+
+test("new passwords enforce the 72 UTF-8 byte limit without changing login", () => {
+  for (const password of ["a".repeat(72), "é".repeat(36), "😀".repeat(18)]) {
+    assert.equal(passwordTooLong(password), false);
+    assert.equal(authFormError("signup", {email:"test@example.com", password}), "");
+    assert.equal(authFormError("reset", {password}), "");
+  }
+  for (const password of ["a".repeat(73), "é".repeat(37), "😀".repeat(19)]) {
+    assert.equal(passwordTooLong(password), true);
+    assert.equal(authFormError("signup", {email:"test@example.com", password}), PASSWORD_MAX_BYTES_MESSAGE);
+    assert.equal(authFormError("reset", {password}), PASSWORD_MAX_BYTES_MESSAGE);
+    assert.equal(authFormError("login", {email:"test@example.com", password}), "");
+  }
+});
+
+test("only the known provider password-length error is translated; other validation errors remain generic", async () => {
+  for (const msg of ["Password cannot be longer than 72 characters", "Password cannot be longer than 72 bytes."]) {
+    const data = await readAuthResponse(reply(400, {error_code:"validation_failed", msg}));
+    assert.equal(data.error.message, PASSWORD_MAX_BYTES_MESSAGE);
+  }
+  const unknown = await readAuthResponse(reply(400, {error_code:"validation_failed", msg:"untrusted provider text"}));
+  assert.doesNotMatch(unknown.error.message, /untrusted provider text/);
 });
