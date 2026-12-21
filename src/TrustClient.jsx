@@ -121,6 +121,7 @@ export function TrustClient({client,back,countries,sectors}){
       if(op!=='list'){
         setSelected(null);setForm(blank);go('list')
         setNotice(op==='open'?'Demande ouverte aux candidatures.':'Demande clôturée.')
+        if(op==='open') window.sokileAnalytics?.event('trust_request_submit')
       }
     }catch(reason){
       if(!active.current)return

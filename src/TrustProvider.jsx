@@ -434,7 +434,7 @@ export function TrustProvider({rpc,clientOpen=false,user,openAuth,loadProfile,sa
         <div className="stp-welcome">
           <span className="stp-private"><Lock/> {clientMode?'Espace client':'Profil privé'}</span>
           <h1>{clientMode?'Demandez un service':'Proposez vos services'}</h1>
-          <p>{clientMode?'Présentez votre besoin et recevez les candidatures de prestataires dans la ville de votre choix.':'Indépendant ou entreprise, créez un profil privé pour présenter vos services, vos tarifs et votre zone d’intervention.'}</p>
+          <p>{clientMode?'Depuis l’étranger ou sur place, décrivez la prestation dont vous avez besoin et recevez les candidatures de prestataires dans la ville de votre choix.':'Indépendant ou entreprise, créez un profil privé pour présenter vos services, vos tarifs et votre zone d’intervention.'}</p>
           <div className="stp-options">
             <button type="button" className="stp-primary" onClick={()=>openAuth('signup')}>Créer un compte gratuit</button>
             <button type="button" className="stp-secondary" onClick={()=>openAuth('login')}>Se connecter</button>

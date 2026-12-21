@@ -1,12 +1,24 @@
 {
   "crons": [
-    { "path": "/api/trust-push", "schedule": "* * * * *" },
-    { "path": "/api/catalog-sync", "schedule": "*/15 * * * *" }
+    {
+      "path": "/api/trust-push",
+      "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/catalog-sync",
+      "schedule": "*/15 * * * *"
+    }
   ],
   "functions": {
-    "api/trust-push.mjs": { "maxDuration": 60 },
-    "api/catalog-sync.mjs": { "maxDuration": 300 },
-    "api/catalog-connections.mjs": { "maxDuration": 300 }
+    "api/trust-push.mjs": {
+      "maxDuration": 60
+    },
+    "api/catalog-sync.mjs": {
+      "maxDuration": 300
+    },
+    "api/catalog-connections.mjs": {
+      "maxDuration": 300
+    }
   },
   "redirects": [
     {
@@ -19,13 +31,45 @@
       ],
       "destination": "https://www.sokile.com/:path*",
       "permanent": true
+    },
+    {
+      "source": "/trust",
+      "destination": "/trust/prestataire?demande=1",
+      "permanent": false
+    },
+    {
+      "source": "/trust/",
+      "destination": "/trust/prestataire?demande=1",
+      "permanent": false
+    },
+    {
+      "source": "/trust/client",
+      "destination": "/trust/prestataire?demande=1",
+      "permanent": false
+    },
+    {
+      "source": "/trust/client/",
+      "destination": "/trust/prestataire?demande=1",
+      "permanent": false
     }
   ],
   "rewrites": [
-    { "source": "/trust/prestataire", "destination": "/trust/prestataire/index.html" },
-    { "source": "/trust/prestataire/", "destination": "/trust/prestataire/index.html" },
-    { "source": "/sejours", "destination": "/sejours/index.html" },
-    { "source": "/sejours/", "destination": "/sejours/index.html" },
+    {
+      "source": "/trust/prestataire",
+      "destination": "/trust/prestataire/index.html"
+    },
+    {
+      "source": "/trust/prestataire/",
+      "destination": "/trust/prestataire/index.html"
+    },
+    {
+      "source": "/sejours",
+      "destination": "/sejours/index.html"
+    },
+    {
+      "source": "/sejours/",
+      "destination": "/sejours/index.html"
+    },
     {
       "source": "/verification-agence",
       "destination": "/index.html"
@@ -84,11 +128,23 @@
     }
   ],
   "headers": [
-    { "source": "/trust/prestataire/:path*", "headers": [
-      { "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" },
-      { "key": "Referrer-Policy", "value": "no-referrer" },
-      { "key": "Cache-Control", "value": "no-store" }
-    ] },
+    {
+      "source": "/trust/prestataire/:path*",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
     {
       "source": "/validation/locadakar/:path*",
       "headers": [

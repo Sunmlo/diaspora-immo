@@ -6,7 +6,7 @@
   const TTL = 180 * 86400000;
   const live = ['www.sokile.com', 'sokile.com'].includes(w.location.hostname);
   const pages = new Set(['accueil','biens','prestataires','guides','pro','compte','annonce','guide','programme','programmes','outils','docs','actu','about','cgu','confidentialite','mentions','professionnels-cameroun','professionnels-senegal','professionnels-cote-divoire','trust-prestataire','trust-client']);
-  const events = new Set(['login','signup_request','listing_submit','listing_update','professional_submit','professional_update','document_request','contact_click']);
+  const events = new Set(['login','signup_request','listing_submit','listing_update','professional_submit','professional_update','document_request','contact_click','trust_request_submit']);
   let choice = null, started = false, current = null, currentKey = null, last = null, banner, returnFocus;
   function read() {
     try { const v = JSON.parse(w.localStorage.getItem(KEY)); return v && v.version === 1 && typeof v.accepted === 'boolean' && Number.isFinite(v.at) && v.at <= Date.now() && Date.now()-v.at < TTL ? v : null; } catch (_) { return null; }
