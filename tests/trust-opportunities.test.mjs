@@ -1,181 +1,97 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
 import {PGlite} from '@electric-sql/pglite'
 import {readFileSync,readdirSync} from 'node:fs'
-import assert from 'node:assert/strict'
-import test from 'node:test'
+import {pilotMatches,cityKey,skillWords,skillMatches} from '../src/trust-matching.mjs'
 
-const migrations=new URL('../supabase/migrations/',import.meta.url)
-const user=n=>'10000000-0000-0000-0000-'+String(n).padStart(12,'0')
+const mission={kind:'mission',country:'Sénégal',sector:'Agriculture',city:'Saint-Louis',required_skill:'Contrôle pompe'}
+const service={kind:'service',country:'Sénégal',sector:'Agriculture',city:' saint louis ',profile:{training:'Contrôle-pompe',tools:'GPS'},details:'Rapport photo et relevé des incidents'}
+test('Memory demo matches city, country, sector and a whole skill phrase',()=>{
+ assert.equal(cityKey(" Sàint–Louis "),'saintlouis')
+ assert.equal(skillWords('Contrôle-pompe'),' controle pompe ')
+ assert.equal(skillWords('...'),null)
+ assert.ok(pilotMatches(mission,service))
+ assert.ok(pilotMatches({...mission,required_skill:null},service))
+ assert.ok(!pilotMatches(mission,{...service,city:'Dakar'}))
+ assert.ok(!pilotMatches(mission,{...service,country:'Cameroun'}))
+ assert.ok(!pilotMatches(mission,{...service,sector:'Immobilier'}))
+ assert.ok(!skillMatches('pompe',{...service,profile:{training:'pompeur'}}))
+ assert.ok(!skillMatches('contrôle pompe',{...service,profile:{training:'contrôle',tools:'pompe'}}))
+})
 
-for(const pilot of [false,true])test('Trust opportunity privacy, targeting and application '+(pilot?'with pilot':'with onboarding only'),async()=>{
+test('Isolated pilot opportunities are private, deduplicated and rechecked for applications',async()=>{
  const db=new PGlite()
- const login=n=>db.exec("set role authenticated;set request.uid='"+user(n)+"'")
- const value=async(sql,params=[])=>Object.values((await db.query(sql,params)).rows[0])[0]
- const alerts=(op='list',target=null)=>value('select public.trust_opportunities_for_me($1,$2)',[op,target])
- const match=(op,id,other=null)=>value('select public.trust_matches($1,$2,$3)',[op,id,other])
- const valid=(n,id)=>value('select public.trust_opportunity_valid($1,$2)',[user(n),id])
- const count=()=>value('select count(*)::int from public.trust_opportunities')
- const serviceCount=()=>value("select count(*)::int from public.trust_requests where kind='service'")
- const denied=e=>e.code==='42501'
  try{
-  await db.exec(`create role authenticated;create role anon;
-   create schema auth;create table auth.users(id uuid primary key);
-   insert into auth.users values ${[1,2,3,4,5,6,7,8].map(n=>"('"+user(n)+"')").join(',')};
-   create function auth.uid() returns uuid language sql as $$select nullif(current_setting('request.uid',true),'')::uuid$$;
-   grant usage on schema auth to authenticated;`)
-  for(const name of readdirSync(migrations).sort()){
-   if(!/^20261217\d{6}_trust_.*\.sql$/.test(name))continue
-   const time=Number(name.slice(8,14))
-   if(time>182000||(!pilot&&time!==103000&&time!==120000&&time<171000))continue
-   await db.exec(readFileSync(new URL(name,migrations),'utf8'))
+  await db.exec(`create role authenticated;create role anon;create schema auth;
+    create table auth.users(id uuid primary key);
+    insert into auth.users select ('00000000-0000-0000-0000-'||lpad(n::text,12,'0'))::uuid from generate_series(1,9)n;
+    create function auth.uid() returns uuid language sql as $$select current_setting('request.uid')::uuid$$;
+    grant usage on schema auth to authenticated;`)
+  const dir=new URL('../supabase/migrations/', import.meta.url)
+  for(const name of readdirSync(dir).filter(n=>/^202612(?:1[789]|2[01])[0-9]{6}_trust_.*[.]sql$/.test(n)).sort())
+   await db.exec(readFileSync(new URL(name,dir),'utf8'))
+  const login=n=>db.exec("set role authenticated;set request.uid='00000000-0000-0000-0000-"+String(n).padStart(12,'0')+"'")
+  const query=async(sql,...args)=>(await db.query('select '+sql+' as data',args)).rows[0].data
+  const make=async row=>(await db.query(`insert into trust_requests(kind,country,sector,city,frequency,details,profile,price,required_skill)
+     values($1,$2,$3,$4,'Récurrente',$5,$6,'25000 XOF',$7) returning id`,
+    [row.kind,row.country,row.sector,row.city,row.details||'Instructions privées de la parcelle',row.profile?JSON.stringify(row.profile):null,row.required_skill||null])).rows[0].id
+  const match=(action,item,other=null)=>query('trust_matches($1,$2,$3)',action,item,other)
+  const inbox=(op='list',target=null,before=null)=>query('trust_alerts($1,$2,$3)',op,target,before)
+  await login(1)
+  const job=await make(mission), own=await make(service)
+  await login(2)
+  const eligible=await make(service), duplicate=await make(service)
+  assert.deepEqual(await match('list',eligible),[])
+  const candidates={}
+  for(const [n,row] of [[3,{city:'Dakar'}],[4,{country:'Cameroun'}],[5,{sector:'Immobilier'}],[6,{profile:{training:'Contrôle pompeur'}}],[7,{profile:{training:'Contrôle',tools:'pompe'}}]]){
+   await login(n);candidates[n]=await make({...service,...row})
   }
-  await db.exec('set role anon')
-  await assert.rejects(alerts(),denied)
-  await assert.rejects(count(),denied)
-  await db.exec('set role authenticated')
-  await assert.rejects(alerts(),/authentication required/)
-  const zone='Saint-Louis'
-  // Client, matching firm, wrong sector, wrong country, wrong city, matching independent.
-  for(const n of [1,2,3,4,5,6]){
+  await login(1);await match('open',job)
+  assert.equal((await inbox()).total,0)
+  assert.deepEqual(await match('list',own),[])
+  await login(2)
+  const alert=await inbox()
+  assert.equal(alert.total,1)
+  assert.equal(alert.events.length,1)
+  assert.equal(alert.events[0].category,'opportunity')
+  assert.equal(alert.events[0].other,job)
+  assert.ok([eligible,duplicate].includes(alert.events[0].item))
+  assert.ok(!JSON.stringify(alert).includes('Instructions privées'))
+  assert.ok(!JSON.stringify(alert).includes('Contrôle pompe'))
+  assert.equal((await match('list',eligible))[0].required_skill,mission.required_skill)
+  await assert.rejects(db.exec('select * from trust_alert_events'))
+  await assert.rejects(db.exec("insert into trust_alert_events(recipient,item,category) values(auth.uid(),auth.uid(),'opportunity')"))
+  for(const n of [3,4,5,6,7]){
    await login(n)
-   const company=n===2
-   await db.query(`insert into public.trust_provider_profiles
-    (alias,sector,country,city,training,languages,mobility,tools,details,frequency,price,
-      provider_type,contact_name,contact_role,authorized_representative)
-    values('Saly Agriculture',$1,$2,$3,'Agronomie','Français','10 km','GPS',
-      'Suivi des parcelles de la ferme.','Récurrente','5000 XOF',$4,$5,$6,$7)`,
-    [n===3?'Immobilier':'Agriculture',n===4?'Bénin':'Sénégal',
-     n===2?' SAÏNT  LoUiS ':n===5?'Saint-Louis Nord':n===6?'Sa\u0069\u0308nt\u2011Louis':zone,
-     company?'company':'individual',company?'Contact privé':null,company?'Gérante privée':null,company])
+   assert.equal((await inbox()).total,0)
+   assert.deepEqual(await match('list',candidates[n]),[])
+   await assert.rejects(match('apply',candidates[n],job))
+   assert.equal((await inbox('read',alert.events[0].id)).total,0)
   }
-  await login(1)
-  const job=await value(`insert into public.trust_requests(kind,sector,country,city,frequency,details,price)
-    values('mission','Agriculture','Sénégal','Saint-Louis','Ponctuelle','Vérifier la parcelle avant la récolte.','9000 XOF') returning id`)
+  await login(2);assert.equal((await inbox()).total,1)
+  await login(1);await match('close',job)
   await login(2)
-  assert.deepEqual(await alerts(),[])
-  await assert.rejects(match('open',job),/unavailable/)
-  await login(1)
-  await match('open',job)
-  await match('open',job)
-  assert.deepEqual(await match('list',job),[])
-  for(const n of [1,3,4,5,7]){
-   await login(n)
-   assert.deepEqual(await alerts(),[])
-  }
-  await db.exec('reset role')
-  assert.equal(await count(),2)
-  assert.equal(await valid(2,job),true)
-  assert.equal(await valid(3,job),false)
+  assert.deepEqual((await inbox()).events,[])
+  assert.deepEqual(await match('list',eligible),[])
+  await assert.rejects(match('apply',eligible,job))
+  await login(1);await match('open',job)
   await login(2)
-  const [notice]=await alerts()
-  const {id,created_at,...display}=notice
-  assert.match(id,/^\d+$/)
-  assert.ok(Date.parse(created_at))
-  assert.deepEqual(display,{country:'Sénégal',sector:'Agriculture',required_skill:null,city:zone,
-   frequency:'Ponctuelle',details:'Vérifier la parcelle avant la récolte.',price:'9000 XOF',
-   applied:false,seen:false,accepting:true})
-  await assert.rejects(count(),denied)
-  await assert.rejects(valid(2,job),denied)
-  await assert.rejects(db.exec("update public.trust_opportunities set seen_at=now()"),denied)
-  await assert.rejects(alerts('delete',id),/unavailable/)
-  for(const bad of [null,'','0','-1','1 OR 1=1','9999999999999999999'])await assert.rejects(alerts('apply',bad),/unavailable/)
-  await login(6)
-  await assert.rejects(alerts('read',id),/unavailable/)
-  await assert.rejects(alerts('apply',id),/unavailable/)
-  assert.equal((await alerts())[0].seen,false)
-  await login(2)
-  assert.equal((await alerts())[0].seen,false)
-  assert.equal((await alerts('read',id))[0].seen,true)
-  assert.equal(await serviceCount(),0)
-  await db.exec("update public.trust_provider_profiles set city='Dakar'")
-  assert.deepEqual(await alerts(),[])
-  await assert.rejects(alerts('apply',id),/unavailable/)
-  await db.exec("update public.trust_provider_profiles set city='Saint-Louis'")
+  assert.equal((await inbox()).events.length,1)
+  assert.equal((await inbox()).events[0].id,alert.events[0].id)
+  assert.equal((await inbox('read',alert.events[0].id)).total,0)
+  await match('apply',eligible,job)
+  assert.deepEqual((await inbox()).events,[])
+  assert.ok((await match('list',eligible))[0].applied)
+  await assert.rejects(match('apply',duplicate,job))
   await login(1)
-  await match('close',job)
-  await login(2)
-  assert.deepEqual(await alerts(),[])
-  await assert.rejects(alerts('apply',id),/unavailable/)
-  await login(1)
-  await match('open',job)
-  await login(2)
-  assert.deepEqual(await alerts(),[{...notice,seen:true}])
-  assert.deepEqual(await alerts('apply',id),[{...notice,seen:true,applied:true}])
-  await assert.rejects(alerts('apply',id),/unavailable/)
-  assert.equal(await serviceCount(),1)
-  await db.exec("update public.trust_provider_profiles set alias='Nom modifié'")
-  await db.exec('reset role')
-  assert.equal(await valid(2,job),false)
-  assert.equal(await count(),2)
-  await login(1)
-  const candidates=await match('list',job)
-  assert.equal(candidates.length,1)
-  assert.deepEqual(candidates[0].profile,{alias:'Saly Agriculture',training:'Agronomie',languages:'Français',
-   tools:'GPS',mobility:'10 km',provider_type:'company'})
-  assert.equal(candidates[0].price,'5000 XOF')
-  assert.equal(candidates[0].details,'Suivi des parcelles de la ferme.')
-  assert.doesNotMatch(JSON.stringify(candidates),/privé|owner_id|photo_jpeg|contact_|authorized_representative/)
-  assert.equal(await value('select count(*)::int from public.trust_provider_profiles'),1)
-  await match('close',job)
-  await login(2)
-  assert.deepEqual(await alerts(),[{...notice,seen:true,applied:true,accepting:false}])
-  await login(6)
-  assert.deepEqual(await alerts(),[])
-  await db.exec('reset role')
-  const direct=await value(`insert into public.trust_requests(owner_id,kind,sector,country,city,frequency,details,accepting)
-    values($1,'mission','Agriculture','Sénégal','Saint-Louis','Ponctuelle','Contrôle du terrain au plus tôt.',true) returning id`,[user(1)])
-  assert.equal(await count(),4)
-  // Reopening never alerts a provider who has already applied via an existing service.
-  await login(6)
-  const service=await value(`insert into public.trust_requests(kind,sector,country,city,frequency,details,profile)
-    values('service','Agriculture','Sénégal','Saint-Louis','Ponctuelle','Contrôle du terrain au plus tôt.','{"alias":"Sali"}') returning id`)
-  await match('apply',service,direct)
-  await db.exec('delete from public.trust_provider_profiles')
-  await db.exec('reset role')
-  assert.equal(await count(),2)
-  await login(6)
-  await db.exec(`insert into public.trust_provider_profiles
-    (alias,sector,country,city,training,languages,mobility,tools,details,frequency,price)
-    values('Sali','Agriculture','Sénégal','Saint-Louis','Agronomie','Français','10 km','GPS',
-      'Suivi des parcelles de la ferme.','Récurrente','5000 XOF')`)
-  await login(1)
-  await match('close',direct)
-  await match('open',direct)
-  await login(6)
-  assert.deepEqual(await alerts(),[])
-  await db.exec(`update public.trust_provider_profiles
-     set training='Technicien en ÉLEVAGE',tools='GPS, caméra-drone',details='À votre service pour le contrôle des récoltes.'`)
-  await assert.rejects(db.exec(`insert into public.trust_requests(kind,sector,country,city,frequency,details,required_skill)
-    values('mission','Agriculture','Sénégal','Saint-Louis','Ponctuelle','Contrôle du terrain au plus tôt.','élevage')`),denied)
-  await db.exec('reset role')
-  assert.equal(await count(),2)
-  const skilledJob=skill=>value(`insert into public.trust_requests(owner_id,kind,sector,country,city,frequency,details,required_skill,accepting)
-    values($1,'mission','Agriculture','Sénégal','Saint-Louis','Ponctuelle','Contrôle du terrain au plus tôt.',$2,true) returning id`,[user(1),skill])
-  for(const skill of ['', ' x ', 'a'.repeat(65)])await assert.rejects(skilledJob(skill),e=>e.code==='23514')
-  // Match a whole phrase in one field, never an arbitrary substring or across two fields.
-  for(const skill of ['levage','ÉLEVAGE à','%_', 'Pêche']){
-   const unmatched=await skilledJob(skill)
-   assert.equal(await valid(6,unmatched),false)
-   assert.equal(await count(),2)
-  }
-  const required=['elevage','CONTROLE, DES   RECOLTES','camera drone']
-  const skilled=[]
-  for(const skill of required){
-   const opened=await skilledJob(skill)
-   skilled.push(opened)
-   assert.equal(await valid(2,opened),false)
-   assert.equal(await valid(6,opened),true)
-  }
-  assert.equal(await count(),5)
-  await login(6)
-  const targeted=await alerts()
-  assert.deepEqual(targeted.map(row=>row.required_skill),required.slice().reverse())
-  const first=targeted.find(row=>row.required_skill===required[0])
-  await db.exec("update public.trust_provider_profiles set training='Agronomie'")
-  assert.equal((await alerts()).length,2)
-  await assert.rejects(alerts('apply',first.id),/unavailable/)
-  await db.exec('reset role')
-  assert.equal(await valid(6,skilled[0]),false)
-  await login(6)
-  assert.equal((await alerts('apply',targeted[0].id))[0].applied,true)
+  assert.equal((await inbox()).events[0].category,'application')
+  // A new matching service also sees currently open jobs, without duplicate alerts.
+  await login(8)
+  const late=await make({...service,profile:{training:'Technicienne',tools:'Contrôle pompe'}})
+  assert.equal((await inbox()).total,1)
+  assert.equal((await match('list',late)).length,1)
+  await login(1);await match('close',job)
+  await login(8);assert.equal((await inbox()).total,0)
+  await db.exec('set role anon');await assert.rejects(inbox())
  }finally{await db.close()}
 })

@@ -14,7 +14,7 @@ export function trustApi({url,key,session,signin,signal}){
   }
   if(!token)requireLogin()
   if(rpc&&!Object.hasOwn(functions,rpc))throw Error('Action indisponible.')
-  const endpoint=rpc?'rpc/'+functions[rpc]:'trust_requests'+(data?'':'?select=id,kind,sector,country,city,frequency,details,price,profile,accepting&order=created_at.desc')
+  const endpoint=rpc?'rpc/'+functions[rpc]:'trust_requests'+(data?'':'?select=id,kind,sector,country,city,frequency,details,price,profile,accepting,required_skill&order=created_at.desc')
   let res
   try{
    res=await fetch(url+'/rest/v1/'+endpoint,{

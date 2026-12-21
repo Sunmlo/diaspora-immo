@@ -1,6 +1,6 @@
 // Display only service metadata. Resolve the linked participant again on each open.
 const titles={
- application:'Nouvelle candidature',shortlist:'Profil présélectionné',assigned:'Mission confiée',
+ opportunity:'Nouvelle mission compatible',application:'Nouvelle candidature',shortlist:'Profil présélectionné',assigned:'Mission confiée',
  message:'Nouveau message',review:'Nouvel avis',report:'Compte rendu à vérifier',
  revision:'Précision demandée',accepted:'Prestation validée',
  dispute:'Médiation mise à jour',check:'Dossier de vérification mis à jour'
@@ -10,10 +10,12 @@ export function inbox({root,body,open,add,action,status,api,back,visit}){
  const counter=bell.querySelector('span')
  const samples=[]
  let latest=0, polling=false, stopped=false
- function simulate(category,route,service='Agriculture',city='Mbour'){
+ const visible=()=>samples.filter(x=>!x.visible||x.visible())
+ function refreshDemo(){if(!api)display(visible().filter(x=>!x.read).length)}
+ function simulate(category,route,service='Agriculture',city='Mbour',eligible=null,country=''){
   if(api)return
-  samples.unshift({category,route,id:String(++latest),date:Date.now(),read:false,sector:service,city})
-  display(samples.filter(x=>!x.read).length)
+  samples.unshift({category,route,id:String(++latest),date:Date.now(),read:false,sector:service,city,country,visible:eligible})
+  refreshDemo()
  }
  function display(n){
   counter.hidden=n<1
@@ -27,8 +29,8 @@ export function inbox({root,body,open,add,action,status,api,back,visit}){
    for(const e of samples){
     if(op==='read'&&e.id===target||op==='read_all'&&Number(e.id)<=Number(target))e.read=true
    }
-   response={total:samples.filter(x=>!x.read).length,staff:true,
-    events:samples.filter(e=>!before_id||Number(e.id)<Number(before_id)).slice(0,20)}
+   response={total:visible().filter(x=>!x.read).length,staff:true,
+    events:visible().filter(e=>!before_id||Number(e.id)<Number(before_id)).slice(0,20)}
   }
   if(!stopped)display(response.total)
   return response
@@ -52,7 +54,7 @@ export function inbox({root,body,open,add,action,status,api,back,visit}){
    for(const event of events){
     const row=add(box,'div','','alert-row'+(event.read?'':' unread'))
     const when=new Date(event.date).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
-    add(row,'small',event.sector+' · '+event.city+' · '+when)
+    add(row,'small',[event.sector,event.city,event.country,when].filter(Boolean).join(' · '))
     action(row,titles[event.category]||'Mise à jour',async()=>{
      await request('read',event.id)
      if(!body.contains(box))return
@@ -74,7 +76,7 @@ export function inbox({root,body,open,add,action,status,api,back,visit}){
  const timer=api?setInterval(sync,60000):null
  if(api)document.addEventListener('visibilitychange',sync)
  sync()
- return {show,request,simulate,sync,stop(){
+ return {show,request,simulate,sync,refreshDemo,stop(){
   stopped=true
   if(timer)clearInterval(timer)
   document.removeEventListener('visibilitychange',sync)

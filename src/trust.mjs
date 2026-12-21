@@ -5,6 +5,7 @@ import {quotes} from './trust-quotes.mjs'
 import {checks} from './trust-checks.mjs'
 import {disputes} from './trust-disputes.mjs'
 import {inbox} from './trust-inbox.mjs'
+import {pilotMatches,skillWords} from './trust-matching.mjs'
 const sectors = [
  ['Agriculture','Suivre une récolte et documenter l’état des cultures.'],
  ['Commerce et boutiques','Compter les produits reçus et comparer le bon de livraison.'],
@@ -148,7 +149,7 @@ export function mount(root, countries, api) {
   <label>Formation ou spécialité<input required name="training" maxlength="100" placeholder="Ex. Technicienne agricole"></label>
   <label>Langues de travail<input required name="languages" maxlength="80" placeholder="Français, wolof…"></label>
   <label>Mobilité et frais de déplacement<input required name="mobility" maxlength="120" placeholder="Ex. 20 km, transport inclus"></label>
-  <label>Outils maîtrisés<input required name="tools" maxlength="120" placeholder="Photos, GPS, tableur…"></label>`:''}
+  <label>Outils maîtrisés<input required name="tools" maxlength="120" placeholder="Photos, GPS, tableur…"></label>`:`<label>Compétence recherchée (facultatif)<input name="required_skill" maxlength="64" placeholder="Ex. irrigation"><small>Un mot ou une expression exacte dans la formation, les services ou les outils du prestataire.</small></label>`}
   <label>${pro?'Compétences, expérience et disponibilités':'Instructions, dates et compte rendu attendu'}<textarea rows="4" name="details" minlength="20" maxlength="1600" required placeholder="${pro?'Ex. Technicienne agricole, disponible le samedi…':'Ex. Deux visites par mois et un relevé des quantités…'}"></textarea></label>
   </div><div class="part"><div class="pair fx-entry"><label>Prix par intervention<input name="price" inputmode="decimal" maxlength="16" required placeholder="Ex. 100"></label>
   <label>Devise du prix<select name="unit"></select></label></div>
@@ -245,10 +246,15 @@ export function mount(root, countries, api) {
    if(step===0){show(1);remember();return}
    if(f.elements.details.value.trim().length<20){status.textContent='Précisez votre demande en 20 caractères minimum.';return}
    if(step===1&&pro&&[...parts[1].querySelectorAll('input')].some(x=>!x.value.trim())){status.textContent='Complétez votre profil.';return}
+   if(step===1&&!pro){
+    const needed=f.elements.required_skill.value.trim()
+    if(needed&&(needed.length<2||!skillWords(needed))){status.textContent='Indiquez une compétence de 2 à 64 caractères ou laissez vide.';f.elements.required_skill.focus();return}
+   }
    if(step===1){show(2);remember();return}
    $('.tag').textContent='Sokilé Trust'
    const data=Object.fromEntries([...new FormData(f)].map(([k,v])=>[k,v.trim()]))
    data.kind=pro?'service':'mission'
+   if(!pro)data.required_skill=data.required_skill||null
    if(!data.city||data.details.length<20){status.textContent='Précisez la ville et ajoutez au moins 20 caractères de description.';return}
    data.price=refresh()
    delete data.unit
@@ -263,7 +269,7 @@ export function mount(root, countries, api) {
    pending=data
    remember()
    status.textContent=''
-   $('.summary').textContent=[heading,data.sector,data.city+' · '+data.country,data.frequency,...profileLines(data.profile),data.details].join('\n')
+   $('.summary').textContent=[heading,data.sector,data.city+' · '+data.country,data.frequency,...(data.required_skill?['Compétence : '+data.required_skill]:[]),...profileLines(data.profile),data.details].join('\n')
    review.querySelector('.quote').innerHTML=quote.innerHTML
    $('#title').textContent='Votre récapitulatif'
    f.hidden=true
@@ -280,7 +286,11 @@ export function mount(root, countries, api) {
    status.textContent='Enregistrement…'
    try{
     if(api) await api(data)
-    else sample.unshift({...data,id:'draft'+sample.length,accepting:false})
+    else {
+     const deposited={...data,id:'draft'+sample.length,accepting:false}
+     sample.unshift(deposited)
+     if(pro)for(const m of demoJobs())notifyDemoMission(m,deposited)
+    }
     depositDrafts.delete(key)
     if(run!==epoch)return
     open(api?'Demande enregistrée':'Simulation réussie')
@@ -311,17 +321,46 @@ export function mount(root, countries, api) {
   ['Moussa S.','Ingénieur agronome','Français, anglais','40 km · frais à convenir','GPS, photos, visioconférence','Suivi de cultures maraîchères. Disponible sous 48 h avec compte rendu écrit.','30 000 XOF']
  ].map(([alias,training,languages,mobility,tools,details,price],i)=>({id:i,profile:{alias,training,languages,mobility,tools},details,price,city:i?'Saly':'Mbour',frequency:'Récurrente'}))
  const demoMission={id:'farm',kind:'mission',sector:'Agriculture',country:'Sénégal',city:'Mbour',price:'30 000 XOF',frequency:'Récurrente',details:'Contrôler l’irrigation et transmettre six photos chaque samedi.',accepting:true}
- const demoService={kind:'service',id:0,sector:'Agriculture',country:'Sénégal',city:'Mbour',price:examples[0].price,profile:{alias:'Mon profil test'}}
+ const demoService={kind:'service',id:0,sector:'Agriculture',country:'Sénégal',city:'Mbour',price:examples[0].price,details:'Irrigation et contrôle des pompes agricoles.',profile:{...examples[0].profile,alias:'Mon profil test'}}
  const synthetic=new Map()
+ const demoNoticeKeys=new Set()
+ const demoJobs=()=>[demoMission,...sample.filter(r=>r.kind==='mission')]
+ const demoOffers=()=>[demoService,...sample.filter(r=>r.kind==='service')]
+ const demoJob=id=>demoJobs().find(m=>m.id===id)
+ function demoEligible(m,s){
+  return m.accepting&&pilotMatches(m,s)&&!synthetic.get(s.id)?.some(x=>x.id===m.id&&x.applied)
+ }
+ function notifyDemoMission(m,s){
+  const key=JSON.stringify([m.id,s.id])
+  if(!demoEligible(m,s)||demoNoticeKeys.has(key))return
+  demoNoticeKeys.add(key)
+  notices.simulate('opportunity',()=>panel(s,m.id),m.sector,m.city,()=>demoEligible(m,s),m.country)
+ }
  async function match(r,op,other,feedback){
   if(api)return api({action:op,item:r.id,other,feedback},true)
   if(!synthetic.has(r.id))synthetic.set(r.id,r===demoMission?examples:r===demoService?[{...demoMission}]:[])
   const list=synthetic.get(r.id)
   if(op==='list'){
-   if(r===demoService&&list[0]?.applied){list[0].phase=examples[0].phase;list[0].shortlisted=examples[0].shortlisted}
+   if(r.kind==='service'){
+    for(const m of demoJobs()){
+     let entry=list.find(x=>x.id===m.id)
+     if(!entry&&demoEligible(m,r)){entry={...m};list.push(entry)}
+     if(entry){
+      entry.accepting=m.accepting
+      const assigned=synthetic.get(m.id)?.find(v=>v.id===r.id)
+      if(entry.applied&&assigned){entry.phase=assigned.phase;entry.shortlisted=assigned.shortlisted}
+     }
+    }
+    return list.filter(x=>x.applied||demoJob(x.id)&&demoEligible(demoJob(x.id),r))
+   }
    return list
   }
-  if(op==='open'||op==='close'){r.accepting=op==='open';return}
+  if(op==='open'||op==='close'){
+   r.accepting=op==='open'
+   if(r.accepting)for(const svc of demoOffers())notifyDemoMission(r,svc)
+   notices.refreshDemo()
+   return
+  }
   const choice=list.find(x=>x.id===other)
   if(op==='thread')return {phase:choice.phase||'pending',events:choice.events||[]}
   if(op==='evidence')return choice.events.find(e=>e.id===feedback.id).photos
@@ -338,8 +377,19 @@ export function mount(root, countries, api) {
    return
   }
   if(['assign','deliver','finish'].includes(op)){choice.phase={assign:'assigned',deliver:'delivered',finish:'done'}[op];return}
-  if(['apply','withdraw'].includes(op))choice.applied=op==='apply'
-  else choice.shortlisted=op==='star'
+  if(['apply','withdraw'].includes(op)){
+   const job=demoJob(other)
+   if(op==='apply'&&(!job||!demoEligible(job,r)))throw Error('Mission indisponible.')
+   choice.applied=op==='apply'
+   if(job&&job!==demoMission){
+    if(!synthetic.has(job.id))synthetic.set(job.id,[])
+    const candidates=synthetic.get(job.id)
+    if(choice.applied)candidates.push({...r,phase:'pending',applied:true})
+    else{const i=candidates.findIndex(a=>a.id===r.id);if(i>=0)candidates.splice(i,1)}
+    if(choice.applied)notices.simulate('application',()=>panel(job),job.sector,job.city,null,job.country)
+   }
+   notices.refreshDemo()
+  }else choice.shortlisted=op==='star'
  }
  async function compress(file){
   if(file.size>20000000)throw Error('Photo trop lourde (20 Mo maximum).')
@@ -688,7 +738,7 @@ export function mount(root, countries, api) {
   if(!pro&&a.shortlisted)action(el,'Confier la mission',()=>quoteUI.manage(r,a,false,back))
   return false
  }
- async function panel(r){
+ async function panel(r,highlighted=null){
   const pro=r.kind==='service'
   open(pro?'Missions compatibles':'Candidatures')
   const run=epoch
@@ -700,8 +750,8 @@ export function mount(root, countries, api) {
    action(body,r.accepting?'Fermer les candidatures':'Ouvrir les candidatures',()=>{
     if(!r.accepting){
      open('Partager cette mission ?')
-     add(body,'p','Les prestataires inscrits dans ce pays et ce secteur verront la ville, le budget, la fréquence et vos instructions. Retirez toute coordonnée privée avant le dépôt.')
-     add(body,'p',[r.city,r.frequency,r.details].join(' · '),'tile')
+     add(body,'p','Les prestataires correspondant au pays, à la ville, au secteur et à la compétence demandée verront le budget, la fréquence et vos instructions. Retirez toute coordonnée privée avant le dépôt.')
+     add(body,'p',[r.city,r.frequency,r.required_skill,r.details].filter(Boolean).join(' · '),'tile')
      money.price(body,r.price,r.country)
      action(body,'Confirmer l’ouverture',async()=>{await match(r,'open');r.accepting=true;await panel(r)})
      action(body,'Annuler',()=>panel(r),'back')
@@ -711,11 +761,15 @@ export function mount(root, countries, api) {
   money.selector(body)
   const rows=await match(r,'list')
   if(run!==epoch)return
-  if(!rows.length)add(body,'p',pro?'Aucune mission dans ce pays et ce secteur pour le moment.':'Aucune candidature reçue.','tile')
-  for(const a of rows){
+  if(!rows.length)add(body,'p',pro?'Aucune mission correspondant à votre ville, secteur et compétences pour le moment.':'Aucune candidature reçue.','tile')
+  const ordered=highlighted===null?rows:[...rows].sort((a,b)=>Number(b.id===highlighted)-Number(a.id===highlighted))
+  if(highlighted!==null&&ordered[0]?.id!==highlighted)add(body,'p','La mission signalée n’est plus disponible.','hint')
+  for(const a of ordered){
    const el=add(body,'article','','tile candidate')
    add(el,'small',{assigned:'En cours',delivered:'À valider',done:'Terminée'}[a.phase]||(a.shortlisted?'Présélectionné':pro?(a.applied?'Candidature envoyée':'Mission ouverte'):'Profil déclaratif'))
    add(el,'h3',pro?a.city:a.profile?.alias||'Prestataire')
+   if(pro&&a.id===highlighted)add(el,'b','Mission de l’alerte')
+   if(pro&&a.required_skill)add(el,'p','Compétence recherchée : '+a.required_skill)
    money.price(el,a.price,r.country)
    if(!pro)add(el,'p',a.city+' · '+a.frequency)
    else add(el,'p',a.frequency+(a.accepting?'':' · Candidatures fermées'))
@@ -739,7 +793,8 @@ export function mount(root, countries, api) {
  const ctx={root,body,open,add,action,status,api,back:mine,estimate,money,
   appointment(job,svc,client,text){
    if(api)return
-   const mission=job===pilot.id?pilot:demoMission
+   const mission=job===pilot.id?pilot:demoJob(job)
+   if(!mission)return
    const candidate=synthetic.get(job)?.find(row=>row.id===svc)
    if(!candidate)return
    match(mission,'message',svc,{body:text,client})
@@ -748,7 +803,8 @@ export function mount(root, countries, api) {
  }
  const logbook=visits({...ctx,compress,photo,simulateMessage:ctx.appointment,
   missionFor({job,svc}){
-   const mission=job===pilot.id?pilot:demoMission
+   const mission=job===pilot.id?pilot:demoJob(job)
+   if(!mission)return
    const candidate=synthetic.get(job)?.find(row=>row.id===svc)
    return {...mission,phase:candidate?.phase}
   }
@@ -770,6 +826,7 @@ export function mount(root, countries, api) {
   if(run!==epoch)return
   if(!r)throw Error('Cette demande n’est plus disponible.')
   if(event.category==='check')return checksUI.manage(r)
+  if(event.category==='opportunity')return panel(r,event.other)
   if(['application','shortlist','assigned','review'].includes(event.category))return panel(r)
   const list=await match(r,'list')
   const a=list.find(x=>x.id===event.other)
@@ -782,6 +839,7 @@ export function mount(root, countries, api) {
  if(!api){
   notices.simulate('application',()=>panel(demoMission))
   notices.simulate('message',()=>thread(pilot,pilotCandidate,false))
+  notifyDemoMission(demoMission,demoService)
  }
  function dashboard(staff,total){
   money.selector(body,'Devise d’affichage')
@@ -838,7 +896,7 @@ export function mount(root, countries, api) {
    for(const r of rows){
     const card=document.createElement('article')
     card.className='tile'
-    for(const text of [r.kind==='service'?'Prestation':'Mission',r.sector+' · '+r.city+', '+r.country,r.frequency,...profileLines(r.profile),r.details,api?(r.accepting?'Ouverte':'Privé'):'Simulation']){
+    for(const text of [r.kind==='service'?'Prestation':'Mission',r.sector+' · '+r.city+', '+r.country,r.frequency,...(r.required_skill?['Compétence : '+r.required_skill]:[]),...profileLines(r.profile),r.details,api?(r.accepting?'Ouverte':'Privé'):'Simulation']){
      const p=document.createElement('p');p.textContent=text;p.style.overflowWrap='anywhere';card.append(p)
     }
     if(r.price)money.price(card,r.price,r.country)

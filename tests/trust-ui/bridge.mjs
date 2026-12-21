@@ -8,7 +8,7 @@ await db.exec(`create role authenticated;create role anon;create schema auth;
   create function auth.uid() returns uuid language sql as $$select current_setting('request.uid')::uuid$$;
   grant usage on schema auth to authenticated;`)
 const dir='supabase/migrations/'
-for(const name of readdirSync(dir).filter(n=>/^202612(?:1[789]|20)[0-9]{6}_trust_.*[.]sql$/.test(n)).sort())
+for(const name of readdirSync(dir).filter(n=>/^202612(?:1[789]|2[01])[0-9]{6}_trust_.*[.]sql$/.test(n)).sort())
  await db.exec(readFileSync(dir+name,'utf8'))
 await db.exec("insert into trust_staff values ('00000000-0000-0000-0000-000000000003')")
 const login=n=>db.exec("set role authenticated;set request.uid='00000000-0000-0000-0000-00000000000"+n+"'")
@@ -38,7 +38,7 @@ for await (const line of rl){
  if(keys.some(k=>!/^\w+$/.test(k)))throw Error('key')
  const params=Object.values(body).map(v=>v&&typeof v==='object'?JSON.stringify(v):v)
  if(name==='trust_requests'){
- const rows=(await db.query('select id,kind,sector,country,city,frequency,details,price,profile,accepting from trust_requests order by created_at desc')).rows
+ const rows=(await db.query('select id,kind,sector,country,city,frequency,details,price,profile,accepting,required_skill from trust_requests order by created_at desc')).rows
  console.log(JSON.stringify({data:rows}))
  }else{
  const result=(await db.query('select '+name+'('+keys.map((k,i)=>'"'+k+'" => $'+(i+1)).join(',')+') as data',params)).rows[0]

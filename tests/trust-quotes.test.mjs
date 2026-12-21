@@ -12,7 +12,7 @@ test('Private, versioned quotes lock the agreed amount and require explicit acce
   create function auth.uid() returns uuid language sql as $$select current_setting('request.uid')::uuid$$;
   grant usage on schema auth to authenticated;`)
   const dir=new URL('../supabase/migrations/',import.meta.url)
-  for(const name of readdirSync(dir).filter(n=>/^202612(?:1[789]|20)[0-9]{6}_trust_.*[.]sql$/.test(n)).sort())
+  for(const name of readdirSync(dir).filter(n=>/^202612(?:1[789]|2[01])[0-9]{6}_trust_.*[.]sql$/.test(n)).sort())
    await db.exec(readFileSync(new URL(name,dir),'utf8'))
   const login=n=>db.exec("set role authenticated;set request.uid='00000000-0000-0000-0000-00000000000"+n+"'")
   const query=async(sql,...args)=>(await db.query('select '+sql+' as data',args)).rows[0].data
