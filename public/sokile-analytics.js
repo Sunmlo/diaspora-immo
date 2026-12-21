@@ -5,7 +5,7 @@
   const ID = 'G-ES3GX7T680', KEY = 'sokile.analytics-consent.v1';
   const TTL = 180 * 86400000;
   const live = ['www.sokile.com', 'sokile.com'].includes(w.location.hostname);
-  const pages = new Set(['accueil','biens','prestataires','guides','pro','compte','annonce','guide','programme','programmes','outils','docs','actu','about','cgu','confidentialite','mentions','professionnels-cameroun','professionnels-senegal','professionnels-cote-divoire']);
+  const pages = new Set(['accueil','biens','prestataires','guides','pro','compte','annonce','guide','programme','programmes','outils','docs','actu','about','cgu','confidentialite','mentions','professionnels-cameroun','professionnels-senegal','professionnels-cote-divoire','trust-prestataire','trust-client']);
   const events = new Set(['login','signup_request','listing_submit','listing_update','professional_submit','professional_update','document_request','contact_click']);
   let choice = null, started = false, current = null, currentKey = null, last = null, banner, returnFocus;
   function read() {
@@ -24,7 +24,7 @@
   function stop() { w['ga-disable-'+ID] = true; cleanCookies(); last = null; }
   function campaign() {
     const result = {}, params = new URLSearchParams(w.location.search);
-    for (const [key, field] of [['utm_source','campaign_source'],['utm_medium','campaign_medium'],['utm_campaign','campaign_name']]) {
+    for (const [key, field] of [['utm_source','campaign_source'],['utm_medium','campaign_medium'],['utm_campaign','campaign_name'],['utm_content','campaign_content']]) {
       const value = params.get(key) || '';
       if (/^[a-z][a-z0-9_-]{0,63}$/i.test(value) && !/\d{7}/.test(value)) result[field] = value;
     }
@@ -33,7 +33,7 @@
   function context() {
     let ref = '';
     try { ref = new URL(d.referrer).origin; } catch (_) {}
-    const seoPaths = {'professionnels-cameroun':'professionnels/cameroun.html','professionnels-senegal':'professionnels/senegal.html','professionnels-cote-divoire':'professionnels/cote-divoire.html'};
+    const seoPaths = {'trust-prestataire':'trust/prestataire','trust-client':'trust/prestataire?demande=1','professionnels-cameroun':'professionnels/cameroun.html','professionnels-senegal':'professionnels/senegal.html','professionnels-cote-divoire':'professionnels/cote-divoire.html'};
     return {page_location:'https://www.sokile.com/'+(seoPaths[current] || (current === 'accueil' ? '' : current || '')), page_title:'Sokilé — '+(current || 'accueil'), page_referrer:ref};
   }
   function start() {
@@ -50,7 +50,13 @@
     script.async = true; script.src = 'https://www.googletagmanager.com/gtag/js?id='+ID;
     script.id = 'sokile-google-tag'; d.head.appendChild(script);
   }
+  function trustPage() {
+    if (w.location.pathname.replace(/\/$/, '') !== '/trust/prestataire') return null;
+    return new URLSearchParams(w.location.search).get('demande') === '1' ? 'trust-client' : 'trust-prestataire';
+  }
   function page(name, key) {
+    const trust = trustPage();
+    if (trust) { name = trust; key = ''; }
     current = pages.has(name) ? name : null;
     currentKey = current + ':' + (typeof key === 'string' || typeof key === 'number' ? String(key) : '');
     if (!current || !granted() || !live) return;
@@ -89,7 +95,8 @@
     banner.hidden = Boolean(choice); d.body.appendChild(banner);
     d.addEventListener('click',e=>{const link=e.target.closest('[data-sokile-cookies]');if(link){e.preventDefault();preferences();}const contact=e.target.closest('a[href]');if(contact && /^(mailto:|tel:|https:\/\/wa\.me\/)/.test(contact.getAttribute('href')||''))event('contact_click');});
     const staticPages = {'/about.html':'about','/cgu.html':'cgu','/confidentialites.html':'confidentialite','/mentions%20legales.html':'mentions'};
-    if (staticPages[w.location.pathname]) page(staticPages[w.location.pathname]);
+    if (trustPage()) page(trustPage());
+    else if (staticPages[w.location.pathname]) page(staticPages[w.location.pathname]);
   }
   choice = read(); if (!granted()) stop();
   w.setInterval(() => { if (choice && Date.now()-choice.at >= TTL) { const wasStarted = started; choice = null; stop(); if (banner) banner.hidden = false; if (wasStarted) w.location.reload(); } }, 60000);

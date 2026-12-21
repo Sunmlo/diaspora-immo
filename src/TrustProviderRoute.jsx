@@ -107,13 +107,13 @@ export function TrustProviderRoute({user,openAuth,logout,url,publicKey}){
      </div>
     </section>
    </main>
-   <footer className="stp-footer"><a href="/confidentialites.html">Confidentialité</a><a href="/">Sokilé Immobilier</a></footer>
+   <footer className="stp-footer"><a href="/confidentialites.html">Confidentialité</a><button type="button" className="sokile-cookie-link" data-sokile-cookies>Gérer les cookies</button><a href="/">Sokilé Immobilier</a></footer>
   </div>
  if(wantsClient&&clientOpen!==true)return <div className="stp-page"><main className="stp-stage">
   <section className="stp-card stp-editor">
    <h1>Demandes de service</h1>
    <p role="status">{clientOpen===null?'Chargement…':'Le dépôt des demandes est indisponible pour le moment.'}</p>
-   <a style={{display:'inline-block'}} href="/trust/prestataire">Espace prestataire</a>
+   <a style={{display:'inline-block'}} href="/trust/prestataire">Espace prestataire</a><button type="button" className="sokile-cookie-link" data-sokile-cookies>Gérer les cookies</button>
   </section>
  </main></div>
  return <TrustProvider key={user?.id||'guest'} user={user} openAuth={openAuth}

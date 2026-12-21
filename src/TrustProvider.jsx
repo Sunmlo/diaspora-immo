@@ -444,7 +444,7 @@ export function TrustProvider({rpc,clientOpen=false,user,openAuth,loadProfile,sa
       </section>}
     </main>
     <footer className="stp-footer">
-      <a href={privacyUrl}>Confidentialité</a><a href="/">Sokilé Immobilier</a>
+      <a href={privacyUrl}>Confidentialité</a><button type="button" className="sokile-cookie-link" data-sokile-cookies>Gérer les cookies</button><a href="/">Sokilé Immobilier</a>
     </footer>
   </div>
 }

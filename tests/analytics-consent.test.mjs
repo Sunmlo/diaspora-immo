@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../public/sokile-analytics.js',import.meta.url),'utf8');
-function setup({saved=null,host='www.sokile.com',search='',broken=false}={}) {
+function setup({saved=null,host='www.sokile.com',search='',pathname='/',broken=false}={}) {
  const storage=new Map(saved?[['sokile.analytics-consent.v1',saved]]:[]), scripts=[], nodes=[], listeners={}, writes=[];
  function element(tag){const handlers={},children={};return {tag,hidden:false,isConnected:true,setAttribute(){},addEventListener(n,f){handlers[n]=f;},click(){handlers.click?.({});},focus(){},querySelector(selector){return children[selector] ||= element('button');}};}
  const doc={readyState:'complete',referrer:'https://www.facebook.com/group?email=secret@example.com',activeElement:null,head:{appendChild(n){nodes.push(n);if(n.tag==='script')scripts.push(n);}},body:{appendChild(n){nodes.push(n);}},createElement:element,addEventListener(n,f){listeners['doc:'+n]=f;}};
  Object.defineProperty(doc,'cookie',{get(){return '_ga=old; _ga_ES3GX7T680=old; session=keep';},set(v){writes.push(v);}});
  let reloads=0;
- const win={setInterval(){},location:{hostname:host,pathname:'/',search,reload(){reloads++;}},localStorage:{getItem(k){if(broken)throw Error();return storage.get(k)||null;},setItem(k,v){if(broken)throw Error();storage.set(k,v);}},addEventListener(n,f){listeners[n]=f;}};
+ const win={setInterval(){},location:{hostname:host,pathname,search,reload(){reloads++;}},localStorage:{getItem(k){if(broken)throw Error();return storage.get(k)||null;},setItem(k,v){if(broken)throw Error();storage.set(k,v);}},addEventListener(n,f){listeners[n]=f;}};
  vm.runInNewContext(source,{window:win,document:doc,URL,URLSearchParams,Date,Set,Number,JSON});
  const banner=nodes.find(x=>x.id==='sokile-consent');
  return {win,doc,scripts,nodes,banner,storage,writes,listeners,get reloads(){return reloads;},accept(){banner.querySelector('[data-choice="yes"]').click();},refuse(){banner.querySelector('[data-choice="no"]').click();},calls(){return (win.dataLayer||[]).map(x=>Array.from(x));}};
@@ -25,3 +25,6 @@ test('preview hosts never send to the production property, even after acceptance
 test('another tab withdrawing consent immediately disables this tab',()=>{const x=setup();x.win.sokileAnalytics.page('biens');x.accept();x.storage.set('sokile.analytics-consent.v1',JSON.stringify({version:1,accepted:false,at:Date.now()}));x.listeners.storage({key:'sokile.analytics-consent.v1'});assert.equal(x.win['ga-disable-G-ES3GX7T680'],true);assert.equal(x.reloads,1);});
 
 test('different listing pages are counted while their identifiers stay private',()=>{const x=setup();x.accept();x.win.sokileAnalytics.page('annonce','123');x.win.sokileAnalytics.page('annonce','123');x.win.sokileAnalytics.page('annonce','456');assert.equal(x.calls().filter(c=>c[1]==='page_view').length,2);assert.ok(!JSON.stringify(x.calls()).includes('456'));});
+
+test('Trust is measured only after consent, with accurate canonical paths and safe campaign attribution',()=>{const x=setup({pathname:'/trust/prestataire/',search:'?utm_source=opportafrik&utm_medium=job_board&utm_campaign=trust-prestataires-senegal&utm_content=avis-senegal&email=secret@example.com'});x.win.sokileAnalytics.page('accueil');assert.equal(x.scripts.length,0);x.accept();x.win.sokileAnalytics.page('accueil');const views=x.calls().filter(c=>c[1]==='page_view');assert.equal(views.length,1);assert.equal(views[0][2].page_location,'https://www.sokile.com/trust/prestataire');const conf=x.calls().find(c=>c[0]==='config')[2];assert.equal(conf.campaign_content,'avis-senegal');assert.equal(conf.campaign_name,'trust-prestataires-senegal');assert.ok(!JSON.stringify(x.calls()).includes('secret'));});
+test('Trust client path is classified without leaking arbitrary query parameters',()=>{const x=setup({pathname:'/trust/prestataire',search:'?demande=1&token=secret'});x.accept();x.win.sokileAnalytics.page('accueil');const views=x.calls().filter(c=>c[1]==='page_view');assert.equal(views.length,1);assert.equal(views[0][2].page_location,'https://www.sokile.com/trust/prestataire?demande=1');assert.ok(!JSON.stringify(x.calls()).includes('secret'));});
