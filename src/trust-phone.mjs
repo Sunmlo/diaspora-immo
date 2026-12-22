@@ -5,7 +5,7 @@ const script=scope+'trust-push-sw.js'
 const tag='sokile-trust-missions'
 const denied='Autorisez les notifications dans les réglages de cet appareil.'
 const unavailable='Les alertes sont indisponibles pour le moment. Réessayez.'
-let generation=0, starting=false, stopping=false
+let generation=0, starting=false, stopping=false, saving=null
 
 export function phoneSupport(){
  const nav=globalThis.navigator
@@ -112,7 +112,15 @@ export async function enablePhone(register){
   stillCurrent()
   sub??=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key})
   stillCurrent()
-  if(!sub?.endpoint||await register(sub.endpoint)===false)throw Error()
+  if(!sub?.endpoint)throw Error()
+  // Keep the write visible to disablePhone until it settles. A sign-out
+  // during registration must revoke AFTER the late registration, not before.
+  const write={endpoint:sub.endpoint,done:Promise.resolve().then(()=>{
+   stillCurrent()
+   return register(sub.endpoint)
+  })}
+  saving=write
+  try{if(await write.done===false)throw Error()}finally{if(saving===write)saving=null}
   stillCurrent()
   return sub.endpoint
  }catch{
@@ -129,12 +137,19 @@ export async function disablePhone(unregister){
  if(stopping)throw Error('Une opération est déjà en cours.')
  stopping=true
  try{
+  const pending=saving
   const reg=await registration()
-  if(!reg)return
-  const sub=await reg.pushManager.getSubscription()
+  const sub=reg?await reg.pushManager.getSubscription():null
+  // Snapshot before clearing the subscription. Wait for any in-flight save
+  // regardless of success or an ambiguous network error.
+  const addresses=new Set([sub?.endpoint,pending?.endpoint].filter(Boolean))
   const [local,remote]=await Promise.allSettled([
-   clearLocal(reg,sub),
-   Promise.resolve().then(()=>sub&&unregister(sub.endpoint))
+   reg?clearLocal(reg,sub):Promise.resolve(),
+   Promise.resolve().then(async()=>{
+    if(pending)await pending.done.catch(()=>{})
+    const results=await Promise.allSettled([...addresses].map(addr=>Promise.resolve().then(()=>unregister(addr))))
+    if(results.some(r=>r.status==='rejected'||r.value===false))throw Error()
+   })
   ])
   if(local.status==='rejected'||remote.status==='rejected'||remote.value===false)throw Error()
  }catch{

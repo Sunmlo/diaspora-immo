@@ -198,3 +198,33 @@ test('Push ignores arbitrary payloads, opens only the private route and skips st
  assert.equal(manifest.start_url,'/trust/prestataire')
  assert.equal(manifest.display,'standalone')
 })
+
+test('Disable waits for a concurrent server registration before revoking its endpoint',async t=>{
+ const {calls}=fake(t)
+ let release,start
+ const remote=new Set()
+ const ready=new Promise(r=>start=r)
+ const pending=enablePhone(async addr=>{
+  start()
+  await new Promise(r=>release=r)
+  remote.add(addr)
+  calls.push('late-save')
+  return true
+ })
+ const failed=assert.rejects(pending,/indisponibles/)
+ await ready
+ const stopped=disablePhone(async addr=>{
+  calls.push('remote-disable')
+  remote.delete(addr)
+  return true
+ })
+ await new Promise(r=>setImmediate(r))
+ assert.equal(calls.includes('remote-disable'),false)
+ assert.equal(await currentEndpoint(),null)
+ release()
+ await stopped
+ await failed
+ assert.equal(remote.size,0)
+ assert.ok(calls.indexOf('late-save')<calls.indexOf('remote-disable'))
+ assert.equal(await currentEndpoint(),null)
+})

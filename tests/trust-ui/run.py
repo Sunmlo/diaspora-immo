@@ -15,7 +15,7 @@ def api(data):
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox'])
  for width in [320,390]:
-  for scenario in ['testVisits','testDrafts','testOnboarding','testQuotes','testOpportunities']:
+  for scenario in ['testVisits','testDrafts','testOnboarding','testQuotes','testOpportunities','testPhonePreview']:
    demo=b.new_page(viewport={'width':width,'height':780},locale='fr-FR')
    demo.set_content('<!doctype html><html lang="fr"><body><div id="root"></div></body></html>')
    demo.evaluate('window.visitDemo=true')

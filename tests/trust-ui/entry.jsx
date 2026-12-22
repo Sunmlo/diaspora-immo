@@ -1,3 +1,5 @@
+import {testPhonePreview} from './phone-preview.mjs'
+window.testPhonePreview=testPhonePreview
 import {testOpportunities} from './opportunities.mjs'
 window.testOpportunities=testOpportunities
 import {testQuotes} from './quotes.mjs'

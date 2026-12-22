@@ -1,3 +1,4 @@
+import {phonePreview,phonePreviewPanel} from './trust-phone-preview.mjs'
 // Display only service metadata. Resolve the linked participant again on each open.
 const titles={
  opportunity:'Nouvelle mission compatible',application:'Nouvelle candidature',shortlist:'Profil présélectionné',assigned:'Mission confiée',
@@ -9,6 +10,7 @@ export function inbox({root,body,open,add,action,status,api,back,visit}){
  const bell=root.querySelector('#alerts')
  const counter=bell.querySelector('span')
  const samples=[]
+ const phone=api?null:phonePreview()
  let latest=0, polling=false, stopped=false
  const visible=()=>samples.filter(x=>!x.visible||x.visible())
  function refreshDemo(){if(!api)display(visible().filter(x=>!x.read).length)}
@@ -16,6 +18,7 @@ export function inbox({root,body,open,add,action,status,api,back,visit}){
   if(api)return
   samples.unshift({category,route,id:String(++latest),date:Date.now(),read:false,sector:service,city,country,visible:eligible})
   refreshDemo()
+  if(category==='opportunity'&&(!eligible||eligible()))phone?.receive({category,compatible:true})
  }
  function display(n){
   counter.hidden=n<1
@@ -44,7 +47,10 @@ export function inbox({root,body,open,add,action,status,api,back,visit}){
    const {events,total}=await request('list',null,before)
    if(!body.contains(box))return
    status.textContent=''
-   if(!api)add(box,'small','Exemples fictifs · Aucun envoi')
+   if(!api){
+    add(box,'small','Exemples fictifs · Aucun envoi')
+    action(box,'Tester les alertes téléphone',()=>phonePreviewPanel({body,open,add,action,back:()=>show(),model:phone}),'back')
+   }
    if(!events.length)add(box,'p',before?'Fin des notifications.':'Aucune notification pour le moment.','tile')
    if(!before&&total&&events.length)action(box,'Tout marquer comme lu',async()=>{
     await request('read_all',events[0].id)
@@ -78,6 +84,7 @@ export function inbox({root,body,open,add,action,status,api,back,visit}){
  sync()
  return {show,request,simulate,sync,refreshDemo,stop(){
   stopped=true
+  phone?.disable()
   if(timer)clearInterval(timer)
   document.removeEventListener('visibilitychange',sync)
  }}

@@ -1,0 +1,40 @@
+export async function testPhonePreview(){
+ const root=document.querySelector('#trust'),find=s=>root.querySelector(s)
+ const pause=()=>new Promise(r=>setTimeout(r,65))
+ const check=(ok,message)=>{if(!ok)throw Error(message)}
+ async function click(text){
+  const b=[...root.querySelectorAll('dialog button')].find(x=>x.textContent===text&&!x.closest('[hidden]'))
+  check(b&&!b.disabled,'Bouton absent : '+text);b.click();await pause()
+  check(find('dialog').scrollWidth<=find('dialog').clientWidth,'Débordement : '+text)
+ }
+ const choose=async value=>{const s=find('.phone-preview select');s.value=value;s.dispatchEvent(new Event('change',{bubbles:true}));await pause()}
+ find('#alerts').click();await pause()
+ await click('Tester les alertes téléphone')
+ check(find('.phone-preview').innerText.includes('Aucune permission réelle'),'Démo explicitée')
+ await choose('ios')
+ check(find('.phone-preview').innerText.includes('écran d’accueil'),'Installation iOS')
+ await click('Simuler l’installation')
+ await click('Simuler un refus')
+ check(find('.phone-preview').innerText.includes('Autorisation refusée'),'Refus visible')
+ await click('Simuler les réglages : réautoriser')
+ await click('Simuler une autorisation')
+ await click('Activer les alertes simulées')
+ await click('Simuler une mission compatible')
+ check(find('.phone-preview .alert-row').innerText.includes('Une nouvelle demande correspond à votre activité'),'Aperçu générique')
+ check(!find('.phone-preview .alert-row').innerText.includes('Mbour'),'Pas de données privées')
+ await click('Consulter ma boîte interne')
+ check(find('.inbox').innerText.includes('Nouvelle mission compatible'),'Retour boîte interne')
+ await click('Tester les alertes téléphone')
+ await click('Désactiver les alertes simulées')
+ check(!find('.phone-preview .alert-row'),'Alerte effacée')
+ await choose('android')
+ await click('Simuler une autorisation')
+ await click('Activer les alertes simulées')
+ await click('Simuler le retrait de la permission')
+ check(find('.phone-preview').innerText.includes('Autorisation refusée'),'Retrait effectif')
+ await choose('unsupported')
+ check(find('.phone-preview').innerText.includes('boîte interne reste accessible'),'Repli')
+ await click('Retour aux notifications')
+ check(find('.inbox').innerText.includes('Nouvelle mission compatible'),'Aucune perte de notification interne')
+ return 'Permissions téléphone iOS/Android, confidentialité et repli OK '+innerWidth
+}
