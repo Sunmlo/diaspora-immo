@@ -67,7 +67,23 @@ begin
  elsif op='read_all' then
   update public.trust_alert_events set seen_at=clock_timestamp()
   where recipient=me and id<=target and seen_at is null;
- elsif op not in ('list','count') then raise exception 'unknown operation'; end if;
+ elsif op in ('list','count') then
+  -- Two transactions can each commit a compatible mission/service after
+  -- the other's trigger snapshot, leaving no event. Reconcile only the
+  -- authenticated recipient on the next inbox refresh. This is intentionally
+  -- internal: no public provider lookup, dedicated push queue or transport.
+  insert into public.trust_alert_events(recipient,item,counterpart,category)
+   select distinct on (m.id) me,s.id,m.id,'opportunity'
+   from public.trust_requests s join public.trust_requests m
+     on m.kind='mission' and m.accepting and m.country=s.country and m.sector=s.sector
+   where s.owner_id=me and s.kind='service' and s.profile is not null
+     and public.trust_pilot_matches(m,s)
+     and not exists(select 1 from public.trust_applications a where a.mission=m.id and a.provider=me)
+     and not exists(select 1 from public.trust_alert_events e
+       where e.recipient=me and e.counterpart=m.id and e.category='opportunity')
+   order by m.id,s.created_at,s.id
+   on conflict(recipient,counterpart) where category='opportunity' do nothing;
+ else raise exception 'unknown operation'; end if;
  select count(*) into total from public.trust_alert_events where recipient=me and seen_at is null
   and (category<>'opportunity' or public.trust_pilot_opportunity_valid(recipient,item,counterpart));
  if op='list' then
@@ -131,3 +147,4 @@ begin
  raise exception 'unavailable';
 end $$;
 revoke all on function public.trust_matches_base(text,uuid,uuid) from public,anon,authenticated;
+
