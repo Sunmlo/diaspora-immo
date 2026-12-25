@@ -25,7 +25,8 @@ export function mockPaymentAdapter(){
 export function paymentSimulation({adapter=mockPaymentAdapter(),commissionBps=SIMULATION_COMMISSION_BPS,clock=()=>new Date()}={}){
  if(adapter?.simulation!==true||typeof adapter.collect!=='function')fail()
  splitMinor(0,commissionBps)
- const ledger=new Map(),eventIds=new Map(),refundIds=new Map()
+ const ledger=new Map(),eventIds=new Map(),refundIds=new Map(),attempts=[]
+ let sequence=0
  const snapshot=r=>{
   if(!r)return null
   const retained=r.state==='captured'?r.total-r.refunded:0
@@ -46,9 +47,9 @@ export function paymentSimulation({adapter=mockPaymentAdapter(),commissionBps=SI
    if(existing.total!==total||existing.unit!==unit||existing.method!==method)fail()
    return snapshot(existing)
   }
-  const r={reference:'ESSAI-'+String(ledger.size+1).padStart(4,'0'),time:clock().toISOString(),
+  const r={reference:'ESSAI-'+String(++sequence).padStart(4,'0'),time:clock().toISOString(),
    total,unit,method,bps:commissionBps,state:'pending',refunded:0,held:false,released:false}
-  ledger.set(key,r);return snapshot(r)
+  ledger.set(key,r);attempts.push(r);return snapshot(r)
  }
  function acceptEvent(key,event){
   const r=get(key)
@@ -68,6 +69,15 @@ export function paymentSimulation({adapter=mockPaymentAdapter(),commissionBps=SI
   const r=get(key)
   if(r.state!=='pending')return snapshot(r)
   return acceptEvent(key,adapter.collect(snapshot(r),outcome))
+ }
+ // The failed attempt remains immutable in the history. A stale re-try click
+ // cannot create a second intent: it must identify the currently failed attempt.
+ function retry(key,{reference,method}={}){
+  const r=get(key)
+  if(r.state!=='failed'||r.held||reference!==r.reference)fail()
+  if(method!==undefined&&(!methods.has(method)||(method!=='card'&&!['XOF','XAF'].includes(r.unit))))fail()
+  ledger.delete(key)
+  return start(key,{total:r.total,unit:r.unit,method:method??r.method})
  }
  function hold(key,held){
   const r=get(key)
@@ -93,5 +103,5 @@ export function paymentSimulation({adapter=mockPaymentAdapter(),commissionBps=SI
   refundIds.set(id,fingerprint)
   return snapshot(r)
  }
- return Object.freeze({start,collect,acceptEvent,hold,release,refund,view:key=>snapshot(ledger.get(key))})
+ return Object.freeze({start,collect,acceptEvent,retry,hold,release,refund,view:key=>snapshot(ledger.get(key)),history:()=>Object.freeze(attempts.map(snapshot))})
 }

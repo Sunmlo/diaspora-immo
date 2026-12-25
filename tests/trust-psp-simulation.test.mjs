@@ -115,3 +115,71 @@ test('existing in-memory payment screen selects mock Mobile Money, keeps the rec
  assert.ok(walk(body).some(n=>n.text==='Répartition simulée après validation'))
  assert.ok(walk(body).some(n=>n.text==='Réf. ESSAI-0001'))
 })
+
+test('retry after failure preserves attempt history and rejects stale or contradictory events',()=>{
+ const p=pay(),first=p.start('a',{total:501,unit:'XOF',method:'wave'})
+ const failed=p.collect('a','failed')
+ assert.throws(()=>p.retry('a',{reference:first.reference,method:'invalid'}))
+ p.hold('a',true);assert.throws(()=>p.retry('a',{reference:first.reference}))
+ p.hold('a',false)
+ const second=p.retry('a',{reference:first.reference,method:'orange_money'})
+ assert.notEqual(second.reference,first.reference)
+ assert.equal(second.total,501)
+ assert.equal(second.method,'orange_money')
+ assert.throws(()=>p.retry('a',{reference:first.reference}))
+ assert.throws(()=>p.acceptEvent('a',mockPaymentAdapter().collect(first,'captured')))
+ assert.equal(p.collect('a').commissionGross,100)
+ assert.deepEqual(p.history().map(r=>[r.reference,r.state,r.retained]),[[failed.reference,'failed',0],[second.reference,'captured',501]])
+ assert.throws(()=>p.retry('a',{reference:second.reference}))
+ assert.equal(p.history().length,2)
+})
+
+test('in-memory screen exercises failure, explicit retry, partial and full refunds',async()=>{
+ const {payments}=await import('../src/trust-payments.mjs')
+ const node=(tag,text='')=>({tag,text,children:[],textContent:text,replaceChildren(){this.children=[]},contains(n){return this.children.includes(n)}})
+ const body=node('main'),root={querySelector:n=>n==='dialog'?dialog:n==='.tag'?tag:title}
+ const dialog={open:true,scrollTop:0},tag=node('span'),title=node('h1'),status=node('p')
+ const add=(parent,tag,text)=>{const n=node(tag,text);parent.children.push(n);return n}
+ const action=(parent,text,fn)=>{const n=add(parent,'button',text);n.run=fn;return n}
+ const walk=n=>[n,...n.children.flatMap(walk)],button=t=>walk(body).find(n=>n.tag==='button'&&n.text===t)
+ const field=n=>walk(body).find(x=>x.name===n)
+ const has=t=>walk(body).some(n=>n.text===t)
+ let paused=false
+ const ui=payments({root,body,open(){body.replaceChildren()},add,action,status,api:null,back(){},
+  money:{selector(){},quote(){}},isOpen:()=>paused,acceptedQuote:()=>({unit:'CAD',total:1003,fee:201,net:802})})
+ const job={id:'j',kind:'mission',city:'Dakar',sector:'Agriculture',country:'Sénégal'}
+ const svc={id:'s',kind:'service',phase:'assigned',profile:{alias:'Exemple'}}
+ await ui.manage(job,svc,false)
+ await button('Simuler le règlement').run()
+ field('demo-payment-outcome').value='failed'
+ await button('Confirmer sans payer').run()
+ assert.ok(has('Paiement fictif refusé · aucun montant encaissé'))
+ assert.ok(!button('Simuler le remboursement'))
+ // The provider may see the receipt but cannot retry/refund.
+ await ui.manage(job,svc,true)
+ assert.ok(!button('Réessayer la simulation'))
+ await ui.manage(job,svc,false)
+ await button('Réessayer la simulation').run()
+ await button('Confirmer sans payer').run()
+ assert.ok(has('Réf. ESSAI-0002'))
+ field('demo-refund-amount').value='10,04'
+ await button('Simuler le remboursement').run()
+ assert.match(status.textContent,/montant positif/)
+ field('demo-refund-amount').value='2,01'
+ await button('Simuler le remboursement').run()
+ assert.ok(has('Remboursé : 2,01 CAD'))
+ assert.ok(has('Montant fictif conservé : 8,02 CAD'))
+ paused=true
+ await ui.manage(job,svc,false)
+ assert.ok(!button('Simuler le remboursement'))
+ paused=false
+ await ui.manage(job,svc,false)
+ assert.equal(field('demo-refund-amount').value,'8.02')
+ await button('Simuler le remboursement').run()
+ assert.ok(has('Remboursement fictif intégral'))
+ assert.ok(!button('Simuler le remboursement'))
+ svc.phase='done'
+ await ui.manage(job,svc,false)
+ assert.ok(has('Remboursement fictif intégral'))
+ assert.ok(!has('Répartition simulée après validation'))
+})
