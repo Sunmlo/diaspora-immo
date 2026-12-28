@@ -2,6 +2,7 @@ import {PGlite} from '@electric-sql/pglite'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import {financeReport,financeCsv} from '../src/trust-finance.mjs'
 
 test('Finance report: explicit finance role only, exact currency totals and no personal data',async t=>{
  const db=new PGlite()
@@ -76,6 +77,10 @@ test('Finance report: explicit finance role only, exact currency totals and no p
  assert.equal(result.refunds_supported,false)
  for(const x of ['processor_cost_minor','tax_minor','platform_net_minor']) assert.equal(result[x],null)
  assert.equal(result.total_count,3)
+ const projected=financeReport(result,{period_start:start,period_end:end,country_filter:null,currency_filter:null,page_size:50,page_offset:0},true)
+ assert.equal(projected.entries.length,3)
+ assert.match(financeCsv(projected),/Non couvert/)
+ assert.doesNotMatch(financeCsv(projected),/privé ABC/)
  assert.deepEqual(result.totals,[
   {currency:'CAD',receipts:1,total_minor:'1023',gross_commission_minor:'205',provider_minor:'818',split_total_minor:'0',held_total_minor:'1023',disputed_total_minor:'0'},
   {currency:'XOF',receipts:2,total_minor:'26005',gross_commission_minor:'5201',provider_minor:'20804',split_total_minor:'25003',held_total_minor:'1002',disputed_total_minor:'1002'}

@@ -1,6 +1,7 @@
 import {recurring,visits} from './trust-visits.mjs'
 import {calendar} from './trust-calendar.mjs'
 import {payments} from './trust-payments.mjs'
+import {financePanel} from './trust-finance.mjs'
 import {quotes} from './trust-quotes.mjs'
 import {checks} from './trust-checks.mjs'
 import {disputes} from './trust-disputes.mjs'
@@ -818,6 +819,7 @@ export function mount(root, countries, api) {
  }})
  const funds=payments({...ctx,back:(r,a,pro)=>thread(r,a,pro),isOpen:mediator.isOpen,acceptedQuote:quoteUI.accepted})
  const planner=calendar(ctx)
+ const finance=financePanel(ctx)
  const exampleProfile={...demoService,...pilotCandidate,kind:'service',country:'Sénégal',sector:'Agriculture'}
  const notices=inbox({...ctx,visit:async event=>{
   const run=epoch
@@ -865,6 +867,7 @@ export function mount(root, countries, api) {
   }
   if(depositDrafts.has('mission'))link('Reprendre une demande',()=>form(false))
   if(depositDrafts.has('service'))link('Reprendre une offre de service',()=>form(true))
+  link(api?'Rapprochement financier · Accès réservé':'Simuler le rapprochement financier',finance.show)
   link('Notifications'+(total?' · '+total+' non lue'+(total>1?'s':''):''),()=>notices.show())
   if(!api){
    add(body,'h3','Côté client','hub-group')
