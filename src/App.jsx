@@ -24,6 +24,7 @@ import {specialtyActivity} from './pro-regulations.mjs';
 import {linkImportApi} from "./link-import.mjs";
 import { BulkImport } from "./bulk-import.jsx";
 import { CatalogSync } from "./catalog-sync.jsx";
+import { CatalogQuickEntry } from "./catalog-quick-entry.jsx";
 import { CORE_COLUMNS } from "./bulk-import.mjs";
 import "./listing-details.css";
 import { Fragment, useState, useRef, useEffect } from "react";
@@ -554,6 +555,7 @@ function LoginModal({ onClose, onLogin, initialMode="login", initialAccountType=
             <svg width="18" height="18" viewBox="0 0 24 24" fill={C.forest}><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
           </div>
           <h2 style={{margin:"0 0 4px",color:C.white,fontFamily:FT,fontSize:"21px"}}>{mode==="login"?"Connexion":mode==="signup"?"Créer un compte":mode==="forgot"?"Mot de passe oublié":"Nouveau mot de passe"}</h2>
+          {!trustSignup&&mode==="signup"&&<a href="/?connexion=rapide" style={{display:"inline-block",color:C.white,fontFamily:F,fontSize:"13px",textDecoration:"underline",marginTop:8}}>Agence immobilière ? Connectez votre catalogue sans créer de compte.</a>}
                   </div>
         <form onSubmit={e=>{e.preventDefault();handleSubmit();}} style={{padding:"20px"}}>
 
@@ -1874,6 +1876,7 @@ const NATURES_DEMANDE = {
   alerte:              {label:"Alerte email",            couleur:"#8F8676"},
   signalement:         {label:"Signalement",             couleur:"#A93226"},
   telechargement:      {label:"Téléchargement",          couleur:"#B85C3A"},
+  catalogue: {label:"Connexion de catalogue", couleur:"#1A3C2E"},
   annonce_en_attente:  {label:"Dépôt d'annonce",         couleur:"#1A3C2E"},
 };
 
@@ -3540,6 +3543,7 @@ button,input,select,textarea{font-size:inherit}
         </div>
       </header>
 
+      {route.nom==="accueil"&&["accueil","pro","compte"].includes(tab)&&!apercu&&<CatalogQuickEntry initialOpen={new URLSearchParams(window.location.search).get("connexion")==="rapide"} hasAccount={catalogPublisher}/>}
       {route.nom==="accueil"&&tab!=="admin"&&<BandeauActualites onOpen={()=>{setSousOnglet("actu");switchTab("guides");}}/>}
 
       {/* Keep fixed dialogs anchored to the viewport: a transformed ancestor traps them inside main. */}
