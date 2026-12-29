@@ -124,21 +124,49 @@ export async function synchronizeCatalog(connection,{db,read=readCatalog,fetchSo
     throw error;
   }
 }
+const requestRecent=new Map();
+export async function registerCatalogRequest(req,db,body){
+  if(!String(req.headers?.['content-type']||'').toLowerCase().startsWith('application/json'))throw new CatalogError('invalid_body','Requête invalide.',400);
+  const origin=req.headers?.origin, host=req.headers?.host;
+  if(origin&&host){try{if(new URL(origin).host!==host)throw Error();}catch{throw new CatalogError('invalid_origin','Requête invalide.',403);}}
+  const email=String(body.email||'').trim().toLowerCase();
+  if(body.consent!==true||email.length>254||!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,63}$/i.test(email))throw new CatalogError('invalid_contact','Indiquez un e-mail professionnel valide et confirmez votre demande.',400);
+  let u;try{u=publicUrl(body.source_url);}catch{throw new CatalogError('invalid_source','Indiquez un lien HTTPS public valide.',400);}
+  if(u.href.length>1500||/^\d+(?:\.\d+){3}$/.test(u.hostname)||/(?:^|\.)(localhost|local|internal|test|invalid)$/.test(u.hostname)||[...u.searchParams.keys()].some(k=>/(?:token|password|secret|signature|api.?key|auth|credential|^key$|^code$|session)/i.test(k)))throw new CatalogError('invalid_source','Indiquez un lien public sans clé, jeton ni identifiant privé.',400);
+  // No source fetch or catalogue activation occurs during intake.
+  const ip=String(req.headers?.['x-forwarded-for']||req.socket?.remoteAddress||'').split(',')[0].trim();
+  const now=Date.now(),windowMs=60*60*1000;
+  for(const [key,value] of requestRecent)if(now-value.time>windowMs)requestRecent.delete(key);
+  if(ip){const key=hashing(ip),bucket=requestRecent.get(key)||{time:now,count:0};if(bucket.count>=25)throw new CatalogError('rate_limit','Trop de demandes. Réessayez plus tard.',429);bucket.count++;requestRecent.set(key,bucket);}
+  const message='Lien public : '+u.href+'\nDemande de connexion : le représentant déclare autoriser Sokilé à le contacter.\nDiffusion et synchronisation non activées ; droits, compatibilité et identité à vérifier.';
+  const params=new URLSearchParams({select:'id,message,traite,created_at',status:'eq.catalogue',email:'eq.'+email,order:'created_at.desc',limit:'20'});
+  const recentLeads=await db.list('leads',params.toString());
+  if(recentLeads.some(l=>l.message===message&&!l.traite))return;
+  if(recentLeads.filter(l=>Date.parse(l.created_at)>now-86400000).length>=5)throw new CatalogError('rate_limit','Trop de demandes. Réessayez demain.',429);
+  const lead=await db.insert('leads',{name:'Catalogue — '+u.hostname,email,message,status:'catalogue',traite:false});
+  if(lead?.id==null)throw new CatalogError('database_unavailable','Votre demande n’a pas pu être enregistrée.',503);
+}
+
 export function createCatalogHandler({env=process.env,send=fetch,read=readCatalog,fetchPhoto=fetchCatalogPhoto}={}){
   return async function handler(req,res){
     res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
     try{
       if(!['GET','POST'].includes(req.method))return res.status(405).json({error:'Méthode non autorisée.'});
-      const db=catalogClient({env,send}),user=await authenticate(req,db);
+      let body;
+      if(req.method==='POST'){
+      const length=Number(req.headers?.['content-length']||0);if(length>32768)throw new CatalogError('body_limit','Requête trop volumineuse.',413);
+      try{body=typeof req.body==='string'?JSON.parse(req.body):req.body;}catch{throw new CatalogError('invalid_body','Requête invalide.',400);}
+      if(!body||JSON.stringify(body).length>32768)throw new CatalogError('invalid_body','Requête invalide.',400);
+      }
+      const db=catalogClient({env,send});
+      if(body?.action==='request'){await registerCatalogRequest(req,db,body);return res.status(200).json({received:true});}
+      const user=await authenticate(req,db);
       if(req.method==='GET'){
         const connections=await db.list('catalog_connections',`${user.admin?'':`owner_id=eq.${user.id}&`}select=*&order=created_at.desc&limit=100`);
         const ids=connections.map(c=>c.id);
         const runs=ids.length?await db.list('catalog_runs',`connection_id=in.(${ids.join(',')})&select=id,connection_id,status,started_at,finished_at,summary,error_code&order=started_at.desc&limit=50`):[];
         return res.status(200).json({connections,runs});
       }
-      const length=Number(req.headers?.['content-length']||0);if(length>32768)throw new CatalogError('body_limit','Requête trop volumineuse.',413);
-      let body;try{body=typeof req.body==='string'?JSON.parse(req.body):req.body;}catch{throw new CatalogError('invalid_body','Requête invalide.',400);}
-      if(!body||JSON.stringify(body).length>32768)throw new CatalogError('invalid_body','Requête invalide.',400);
       if(body.action==='preview'){
         limitRequest(user);
         const connection=body.id?await ownedConnection(db,body.id,user):normalizeConnection(body.connection,user);
