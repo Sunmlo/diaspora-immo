@@ -44,7 +44,7 @@ test('Trust API uses authenticated REST reads and writes and maps each private R
  assert.equal(await h.api(payload),null)
  assert.equal(h.calls[1].url,'https://test.invalid/rest/v1/trust_requests')
  h.reply=()=>Response.json({ok:true})
- for(const [rpc,fn] of [[true,'matches'],['access','photo_access'],['calendar','calendar'],['checks','checks'],['quotes','quotes'],['disputes','disputes'],['payments','payments'],['finance','finance_report'],['alerts','alerts'],['counter','alerts']]){
+ for(const [rpc,fn] of [[true,'matches'],['access','photo_access'],['calendar','calendar'],['checks','checks'],['quotes','quotes'],['disputes','disputes'],['payments','payments'],['finance','finance_report'],['movements','simulated_psp_report'],['alerts','alerts'],['counter','alerts']]){
   assert.deepEqual(await h.api(payload,rpc),{ok:true})
   assert.equal(h.calls.at(-1).url,'https://test.invalid/rest/v1/rpc/trust_'+fn)
  }
@@ -106,7 +106,7 @@ test('Trust handles 401 without disrupting public or background requests, and ex
 
 test('Trust rejects unknown and inherited RPCs without fetching and handles transport errors',async t=>{
  const h=harness(t)
- for(const rpc of ['other','__proto__','constructor'])await assert.rejects(h.api({},rpc),/Action indisponible/)
+ for(const rpc of ['other','__proto__','constructor','trust_simulated_psp_event'])await assert.rejects(h.api({},rpc),/Action indisponible/)
  assert.equal(h.calls.length,0)
  h.reply=()=>{throw new TypeError('network failure')}
  await assert.rejects(h.api({},true),/Connexion interrompue/)

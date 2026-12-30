@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {financeFilters,formatFinance,demoFinanceReport,financeReport,financeCsv,financePanel} from '../src/trust-finance.mjs'
+import {demoMovementReport,movementReport,movementCsv,formatMovement} from '../src/trust-psp-report.mjs'
 const clock=()=>new Date('2026-12-28T07:00:00Z')
 const filters=financeFilters('2026-12-01','2026-12-28')
 const demo=f=>financeReport(demoFinanceReport(f,clock),f,false)
@@ -75,4 +76,55 @@ test('Connected panel never falls back to fixtures; denied or stale data cannot 
  const denied=harness(async()=>{throw Error('Vous ne pouvez pas accéder à ce dossier.')})
  await denied.show();assert.match(denied.status.textContent,/ne pouvez pas/)
  assert.equal(denied.button('Exporter cette page · CSV fictif'),undefined)
+})
+
+test('Synthetic movements fail closed for bad scope, signs and sums; signed CSV is isolated',()=>{
+ const raw=demoMovementReport(filters,clock)
+ const demo=movementReport(raw,filters,false)
+ assert.equal(demo.total_count,14)
+ assert.equal(demo.totals.find(t=>t.currency==='EUR').commission_delta,'0')
+ const counter=demo.entries.find(r=>r.country==='Sénégal'&&r.operation==='refund')
+ assert.equal(counter.commission_delta,'-2001')
+ assert.equal(counter.refunded_delta,'10002')
+ assert.equal(formatMovement('-900719925474099399','CAD').replace(/\s/g,''),'−9007199254740993,99CAD')
+ const connected={...raw,scope:'synthetic_psp_movements',entries:raw.entries.map(r=>({...r,account_id:'PRIVATE'}))}
+ const projected=movementReport(connected,filters,true)
+ assert.equal(projected.entries[0].account_id,undefined)
+ const csv=movementCsv(projected)
+ assert.match(csv,/synthetic_psp_movements/)
+ assert.ok(csv.includes("'-2001"))
+ assert.doesNotMatch(csv,/PRIVATE|legacy_mock_receipts/)
+ for(const patch of [{scope:'legacy_mock_receipts'},{simulation:false},{processor_cost_minor:0},{page_offset:2},
+  {entries:[{...raw.entries[0],reference:'=HYPERLINK()'},...raw.entries.slice(1)]},
+  {entries:[{...raw.entries[0],commission_delta:'1'},...raw.entries.slice(1)]},
+  {totals:raw.totals.map(t=>({...t,failures:0}))}])assert.throws(()=>movementReport({...connected,...patch},filters,true))
+ assert.throws(()=>movementReport(raw,filters,true))
+ assert.throws(()=>financeReport(connected,filters,true))
+})
+test('Switching views uses only respective RPC, never exposes stale receipts or exports denied movements',async()=>{
+ const h=harness()
+ await h.show()
+ await h.button('Voir les mouvements PSP fictifs').run()
+ assert.ok(h.walk().some(n=>n.textContent==='Totaux des mouvements par devise'))
+ assert.equal(h.button('Exporter cette page · CSV fictif'),undefined)
+ await h.button('Exporter les mouvements · CSV fictif').run()
+ assert.equal(h.downloads.length,1)
+ assert.match(h.downloads[0],/demo_synthetic_psp_movements/)
+ await h.button('‹ Anciens reçus fictifs').run()
+ assert.equal(h.button('Exporter les mouvements · CSV fictif'),undefined)
+ let resolve
+ const calls=[]
+ const connected=harness(async(f,rpc)=>{calls.push(rpc);if(rpc==='finance')throw Error('refus reçu');return new Promise(r=>resolve=r)})
+ await connected.show()
+ const opening=connected.button('Voir les mouvements PSP fictifs').run()
+ const back=connected.button('‹ Anciens reçus fictifs').run()
+ resolve({...demoMovementReport(filters,clock),scope:'synthetic_psp_movements'})
+ await Promise.all([opening,back])
+ assert.deepEqual(calls,['finance','movements','finance'])
+ assert.equal(connected.button('Exporter les mouvements · CSV fictif'),undefined)
+ assert.equal(connected.downloads.length,0)
+ const denied=harness(async()=>{throw Error('Vous ne pouvez pas accéder à ce dossier.')})
+ await denied.show();await denied.button('Voir les mouvements PSP fictifs').run()
+ assert.match(denied.status.textContent,/ne pouvez pas/)
+ assert.equal(denied.button('Exporter les mouvements · CSV fictif'),undefined)
 })

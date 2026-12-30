@@ -1,5 +1,6 @@
 import {paymentSimulation} from './trust-psp-simulation.mjs'
 import {units,isCfa} from './trust-money.mjs'
+import {movementFields,movementOperations,movementStates,movementMethods,formatMovement,demoMovementReport,movementReport,movementCsv} from './trust-psp-report.mjs'
 
 const countries=['Bénin','Burkina Faso',"Côte d'Ivoire",'Mali','Niger','Sénégal','Togo','Cameroun','Centrafrique','Congo','Gabon','Tchad']
 const day=86400000
@@ -108,20 +109,22 @@ export function financeCsv(report){
  return '\uFEFF'+[header,...lines].map(row=>row.map(csvCell).join(';')).join('\r\n')+'\r\n'
 }
 
-function downloadCsv(csv){
+function downloadCsv(csv,kind){
  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}))
  const a=document.createElement('a')
- a.href=url;a.download='sokile-trust-rapprochement-SIMULATION-page.csv';a.click()
+ a.href=url;a.download=kind==='movements'?'sokile-trust-mouvements-PSP-SIMULATION-page.csv':'sokile-trust-rapprochement-SIMULATION-page.csv';a.click()
  setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
 
 export function financePanel({root,body,open,add,action,status,api,back,download=downloadCsv,clock=()=>new Date()}){
- async function show(){
-  open('Rapprochement financier')
+ async function show(kind='receipts'){
+  const movements=kind==='movements'
+  open(movements?'Journal PSP simulé':'Rapprochement financier')
   const box=add(body,'section','','finance-panel')
   const current=()=>body.contains(box)&&root.querySelector('dialog').open
   action(box,'‹ Mon espace',back,'back')
-  add(box,'p',api?'Administration privée · Reçus fictifs uniquement':'Démonstration · Scénarios fictifs indépendants des missions saisies','hint')
+  action(box,movements?'‹ Anciens reçus fictifs':'Voir les mouvements PSP fictifs',()=>show(movements?'receipts':'movements'),'back')
+  add(box,'p',movements?'Journal synthétique distinct des anciens reçus et des missions. Ne pas additionner ces résultats.':api?'Administration privée · Reçus fictifs uniquement':'Démonstration · Scénarios fictifs indépendants des missions saisies','hint')
   add(box,'p','Aucun débit ni virement. Frais PSP, TVA éventuelle et net plateforme non déterminés.','hint')
   const inputs=add(box,'div','','pair')
   const now=clock()
@@ -148,12 +151,12 @@ export function financePanel({root,body,open,add,action,status,api,back,download
    result.replaceChildren();status.textContent='Chargement…'
    try{
     const f=filter(offset)
-    const raw=api?await api(f,'finance'):demoFinanceReport(f,clock)
+    const raw=api?await api(f,movements?'movements':'finance'):movements?demoMovementReport(f,clock):demoFinanceReport(f,clock)
     if(!current()||id!==run)return
-    const report=financeReport(raw,f,!!api)
+    const report=movements?movementReport(raw,f,!!api):financeReport(raw,f,!!api)
     status.textContent=''
-    if(exportPage)download(financeCsv(report))
-    render(report)
+    if(exportPage)download(movements?movementCsv(report):financeCsv(report),movements?'movements':'receipts')
+    movements?renderMovements(report):render(report)
    }catch(err){
     if(current()&&id===run){result.replaceChildren();status.textContent=err.message}
    }
@@ -161,6 +164,29 @@ export function financePanel({root,body,open,add,action,status,api,back,download
   function line(parent,label,value){
    const row=add(parent,'div','','finance-line')
    add(row,'span',label);add(row,'b',value)
+  }
+  function renderMovements(report){
+   add(result,'p','Variations sur la période UTC, pas des soldes ni des versements. Un remboursement indique un montant remboursé positif et des contrepassations négatives.','hint')
+   add(result,'h3','Totaux des mouvements par devise')
+   if(!report.total_count){add(result,'p','Aucun mouvement fictif sur cette période.','tile');return}
+   for(const t of report.totals){
+    const card=add(result,'div','','finance-card')
+    add(card,'h4',t.currency+' · '+t.events+' mouvement'+(t.events!==1?'s':'')+' · '+t.failures+' échec'+(t.failures!==1?'s':''))
+    for(const [key,label] of movementFields)line(card,label,formatMovement(t[key],t.currency))
+   }
+   const first=report.filters.page_offset+1,last=report.filters.page_offset+report.entries.length
+   add(result,'h3','Mouvements · '+(report.entries.length?first+'–'+last:'0')+' / '+report.total_count)
+   for(const r of report.entries){
+    const row=add(result,'article','','finance-card finance-receipt')
+    add(row,'h4',movementOperations[r.operation]+' · '+movementStates[r.state_after])
+    add(row,'p',r.country+' · '+movementMethods[r.method]+' · '+new Date(r.occurred_at).toISOString()+(r.disputed_after?' · Litige ouvert':''),'hint')
+    add(row,'small','Réf. synthétique '+r.reference,'hint')
+    for(const [key,label] of movementFields)line(row,label,formatMovement(r[key],r.currency))
+   }
+   const nav=add(result,'div','','actions')
+   if(report.filters.page_offset>0)action(nav,'‹ Précédent',()=>load(Math.max(0,report.filters.page_offset-report.filters.page_size)),'back')
+   if(last<report.total_count)action(nav,'Suivant ›',()=>load(last),'back')
+   if(report.entries.length)action(result,'Exporter les mouvements · CSV fictif',()=>load(report.filters.page_offset,true))
   }
   function render(report){
    add(result,'small','État au '+new Date(report.state_at).toLocaleString('fr-FR')+' · période de création, pas un arrêté comptable.')
@@ -192,5 +218,5 @@ export function financePanel({root,body,open,add,action,status,api,back,download
   box.insertBefore(box.lastElementChild,result)
   await load()
  }
- return {show}
+ return {show:()=>show('receipts')}
 }

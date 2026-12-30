@@ -1,3 +1,4 @@
+import {movementReport,movementCsv} from '../src/trust-psp-report.mjs'
 import {PGlite} from '@electric-sql/pglite'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
@@ -140,6 +141,10 @@ test('Synthetic PSP journal: exact signed movements, idempotency, counterpass an
  assert.deepEqual(r.totals,[{currency:'XOF',events:2,failures:0,captured_delta:'0',refunded_delta:'25001',held_delta:'0',commission_delta:'-5000',provider_delta:'-20001'}])
  assert.equal(r.entries.find(x=>x.event_id===uid(1008)).commission_delta,'-1')
  assert.equal(r.entries.find(x=>x.event_id===uid(1009)).commission_delta,'-4999')
+ const projected=movementReport(r,{period_start:until,period_end:'2020-01-03T00:00:00Z',country_filter:'Sénégal',currency_filter:'XOF',page_size:50,page_offset:0},true)
+ assert.equal(projected.total_count,2)
+ assert.equal(projected.totals[0].commission_delta,'-5000')
+ assert.ok(movementCsv(projected).includes("'-4999"))
  assert.ok(!JSON.stringify(r).includes('account_id'))
  for(const args of [['France'],[null,'AUD'],[null,null,0],[null,null,101],[null,null,50,-1],[null,null,50,0,from,from],[null,null,50,0,from,'2022-01-01']])await assert.rejects(report(...args),/invalid filters/)
  await db.exec('reset role')
