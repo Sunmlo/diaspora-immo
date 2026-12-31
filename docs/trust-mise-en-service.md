@@ -45,3 +45,14 @@ Sources officielles consultées le 28/12/2026, à vérifier de nouveau au moment
 | Lancement légal et financier | non autorisé | documentation technique préparée | France Travail, CPAM si applicable, expert-comptable, entité, CGU, KYC, accord PSP, tarifs et autorisations |
 
 Suite de recette locale de la tête préparée le 30 : 72/72 tests Trust Node/PGlite (concurrence 2). Aucun test réel de paiement, aucune migration distante ni activation, aucune recette physique nouvelle. Valider le déploiement du commit effectivement enregistré avant de finaliser le bilan.
+
+### Addendum 31/12 — non-régression de l'acquisition
+
+Voir [recette d'intégration et grille des cinq chemins](trust-integration-recette.md).
+Production publique : deux alias client avec UTM conservés, accès prestataire
+distinct, formulaire catalogue express observés sans soumission. Le pilote
+n'est pas un candidat d'intégration : 4 garde-fous statiques bloqués sur 5,
+précontrôle exécutable ajouté et 76/76 tests Trust locaux réussis. Aucun nouveau
+comportement, aucune fusion ni activation. Vérifier les deux journaux privés
+avec identités fictives et refus en environnement Auth/PostgREST isolé avant
+d'évaluer une intégration ; l'aperçu READY ne suffit pas.
