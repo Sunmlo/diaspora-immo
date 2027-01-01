@@ -5,7 +5,9 @@ const functions={
 export function trustApi({url,key,session,signin,signal}){
  return async function api(data,rpc=false){
   const current=session()
+  const accountId=current?.id
   const token=rpc==='gallery'?key:current?.token
+  const financialReport=rpc==='finance'||rpc==='movements'
   // Background refresh must neither interrupt visitors nor trigger the login dialog.
   if(rpc==='counter'&&!token)return {total:0,staff:false}
   const requireLogin=()=>{
@@ -24,7 +26,11 @@ export function trustApi({url,key,session,signin,signal}){
    })
   }catch{throw Error('Connexion interrompue. Vérifiez le dossier avant de réessayer.')}
   function checkSession(){
-   if(signal.aborted||current?.id!==session()?.id)throw Error('Session modifiée. Rouvrez votre espace.')
+   const latest=session()
+   // A finance response must belong to the exact authenticated session that
+   // requested it, including when a token is replaced for the same account.
+   if(signal.aborted||accountId!==latest?.id||(financialReport&&token!==latest?.token))
+    throw Error('Session modifiée. Rouvrez votre espace.')
   }
   checkSession()
   if(res.status===401&&rpc!=='gallery'&&rpc!=='counter')requireLogin()

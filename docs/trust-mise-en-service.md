@@ -56,3 +56,14 @@ précontrôle exécutable ajouté et 76/76 tests Trust locaux réussis. Aucun no
 comportement, aucune fusion ni activation. Vérifier les deux journaux privés
 avec identités fictives et refus en environnement Auth/PostgREST isolé avant
 d'évaluer une intégration ; l'aperçu READY ne suffit pas.
+
+### Addendum 01/01 — bilan de jalon
+
+Voir [grille consolidée du 01/01](trust-bilan-2027-01-01.md) : **78/78 tests
+Trust locaux réussis**, dont nouvelle preuve PGlite de la séparation des
+deux rapports, droits des acteurs et révocation finance, et refus côté API
+d'un résultat demandé sous un jeton remplacé. Aucune recette hébergée
+Auth/PostgREST, mobile physique ou intégration nouvelle. Les quatre écarts
+statiques de la branche, les conditions commerciales/contractuelles/juridiques
+et le besoin de recette isolée restent ouverts ; aucun point de mise en
+service réelle n'est validé par le seul build ou par cette grille.

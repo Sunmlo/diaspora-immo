@@ -121,3 +121,21 @@ test('Trust checks the session after reading the response body and fails closed 
  await assert.rejects(api(),/Connexion requise/)
  assert.equal(h.calls.length,1)
 })
+
+test('Both private finance reports reject a response for a replaced token, including body parsing',async t=>{
+ const h=harness(t)
+ for(const rpc of ['finance','movements']){
+  h.session={id:'account-A',token:'old'}
+  h.reply=()=>Response.json({private:true})
+  const pending=h.api({},rpc)
+  h.session.token='renewed' // even if the session object was mutated in place
+  await assert.rejects(pending,/Session modifiée/)
+  h.reply=()=>({ok:true,status:200,async json(){
+   h.session={id:'account-A',token:'next'};return {private:true}
+  }})
+  await assert.rejects(h.api({},rpc),/Session modifiée/)
+  h.reply=()=>Response.json({fresh:true})
+  assert.deepEqual(await h.api({},rpc),{fresh:true})
+ }
+ assert.equal(h.prompts,0)
+})
